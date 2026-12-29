@@ -648,7 +648,7 @@ func (c *rlsCompiler) compileBranch(base *Collection, auth *Collection, rule str
 	state := &rlsResolverState{collections: c.collections}
 	resolver.rls = state
 
-	expr, buildErr := search.FilterData(rule).BuildExpr(resolver)
+	expr, buildErr := search.FilterData(rule).BuildExpr(resolver.searchResolver())
 	if state.untranslatable != "" {
 		return "", "", false, state.untranslatable, nil
 	}
@@ -758,7 +758,13 @@ func renderRLSSQL(sql string, authIdExpr string) (string, error) {
 //
 // The values are rendered as untyped string literals so that Postgres
 // infers their type from the context, the same as the untyped bound params.
+//
+// The time macros are rendered as SQL expressions evaluated on each query.
 func rlsLiteral(v any) (string, error) {
+	if m, ok := v.(search.MacroSQL); ok {
+		return "(" + m.SQL() + ")", nil
+	}
+
 	if valuer, ok := v.(driver.Valuer); ok && valuer != nil {
 		var err error
 		v, err = valuer.Value()

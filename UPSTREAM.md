@@ -30,7 +30,7 @@ The popgres features are in their own files and packages, so they don't conflict
 | Postgres connection and helpers | `core/db_dsn.go`, `core/collection_ddl.go`, `core/db_view_deps.go`, `tools/dbutils/pg_functions.go`, `tools/search/filter_pg.go`, `migrations/1640987999_popgres_functions.go` |
 | Cluster | `core/cluster/` (LISTEN/NOTIFY, key-value store, locks, rate limits, replication), `core/cluster_hooks.go`, `core/cluster_secret.go`, `apis/cluster_forward.go`, `apis/serve_cluster.go`, `apis/realtime_cluster.go`, `apis/realtime_access_memo.go`, `migrations/1761400000_popgres_cluster.go` |
 | Realtime from the logical replication | `core/realtime_replication.go`, `core/cluster/replication.go` |
-| Row level security | `core/rls.go`, `core/rls_strict.go`, `core/rls_sync.go`, `apis/collection_rls.go`, `apis/record_crud_rls.go`, `apis/rls_token.go`, `migrations/1761500000_popgres_rls.go`, `migrations/1761600000_popgres_rls_tokens.go` |
+| Row level security | `core/rls.go`, `core/rls_strict.go`, `core/rls_sync.go`, `apis/collection_rls.go`, `apis/record_crud_rls.go`, `apis/rls_token.go`, `migrations/1761500000_popgres_rls.go`, `migrations/1761600000_popgres_rls_tokens.go`, `migrations/1761700000_popgres_rls_macros.go`, `tools/search/macro_sql.go` |
 | Backups with pg_dump | `core/backup_pg.go`, `cmd/restore.go` |
 | pgvector | `core/field_vector.go`, `tools/types/vector.go`, `apis/record_vector_search.go` |
 | MCP server | `apis/mcp/`, `apis/mcp_api.go` |

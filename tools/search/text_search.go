@@ -91,7 +91,7 @@ func buildTextSearchExpr(left *ResolverResult, op fexpr.SignOp, right *ResolverR
 	}
 
 	var expr dbx.Expression
-	if query == "" {
+	if query == "" && !isMacroSQL(right) {
 		if negate {
 			expr = dbx.NewExp("FALSE")
 		} else {

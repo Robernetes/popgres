@@ -300,7 +300,8 @@ func resolveToken(token fexpr.Token, fieldResolver FieldResolver) (*ResolverResu
 		if macroFunc, ok := identifierMacros[token.Literal]; ok {
 			placeholder := "t" + security.PseudorandomString(8)
 
-			macroValue, err := macroFunc()
+			// popgres: the macros of the stored expressions are resolved to SQL (see MacroSQL)
+			macroValue, err := resolveMacroValue(token, macroFunc, fieldResolver)
 			if err != nil {
 				return nil, err
 			}
@@ -529,6 +530,12 @@ func wrapLikeParams(params dbx.Params) dbx.Params {
 	result := dbx.Params{}
 
 	for k, v := range params {
+		// popgres: see MacroSQL
+		if m, ok := v.(MacroSQL); ok {
+			result[k] = wrapLikeMacro(m)
+			continue
+		}
+
 		vStr := cast.ToString(v)
 		if !containsUnescapedChar(vStr, '%') {
 			// note: this is done to minimize the breaking changes and to preserve the original autoescape behavior

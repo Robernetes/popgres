@@ -77,6 +77,10 @@ The rules without relations are compiled to inline policy expressions (they use 
 
 The policies are regenerated when any collection is created, updated or deleted. The dashboard shows the generated SQL and the status of each rule in the collection "RLS" tab.
 
+### Time macros
+
+The time macros (`@now`, `@todayStart`, `@year`, etc.) are compiled to SQL expressions of `statement_timestamp()`, so a rule like `expires > @now` uses the start time of each query, also inside a long transaction. The policies created by v1.0 and v1.1 have a fixed time instead; they are regenerated the first time that a newer version starts.
+
 ### Rules that can't be translated
 
 The request data that exists only in the API can't be used outside of it:

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -285,5 +286,158 @@ func TestRLSSyncOnCollectionChanges(t *testing.T) {
 	}
 	if total := functions(collection.Id); total != 0 {
 		t.Fatalf("Expected the policy functions of the deleted collection to be dropped, got %d", total)
+	}
+}
+
+// TestRLSTimeMacroPolicies checks that the policies of the rules with time macros
+// are created without errors for all operand types and that they
+// allow the same records as the API filter.
+func TestRLSTimeMacroPolicies(t *testing.T) {
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+
+	related := core.NewBaseCollection("rls_macro_related")
+	related.Fields.Add(&core.DateField{Name: "date"}, &core.NumberField{Name: "number"})
+	if err := app.Save(related); err != nil {
+		t.Fatal(err)
+	}
+
+	collection := core.NewBaseCollection("rls_macro")
+	collection.Fields.Add(
+		&core.TextField{Name: "text"},
+		&core.NumberField{Name: "number"},
+		&core.BoolField{Name: "bool"},
+		&core.DateField{Name: "date"},
+		&core.JSONField{Name: "json"},
+		&core.GeoPointField{Name: "point"},
+		&core.SelectField{Name: "select", MaxSelect: 2, Values: []string{"a", "b"}},
+		&core.RelationField{Name: "rel", CollectionId: related.Id, MaxSelect: 5},
+	)
+	if err := app.Save(collection); err != nil {
+		t.Fatal(err)
+	}
+
+	now := types.NowDateTime()
+	year := now.Time().UTC().Year()
+	for i, offset := range []int{-400, -1, 0, 1, 400} {
+		date := now.AddDate(0, 0, offset)
+		number := year + i - 2
+
+		rel := core.NewRecord(related)
+		rel.Set("date", date)
+		rel.Set("number", number)
+		if err := app.Save(rel); err != nil {
+			t.Fatal(err)
+		}
+
+		record := core.NewRecord(collection)
+		record.Set("text", date.String())
+		record.Set("number", number)
+		record.Set("bool", i%2 == 0)
+		record.Set("date", date)
+		record.Set("json", map[string]any{"date": date.String(), "number": number})
+		record.Set("point", types.GeoPoint{Lon: float64(i), Lat: float64(i)})
+		record.Set("select", []string{"a"})
+		record.Set("rel", []string{rel.Id})
+		if err := app.Save(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := app.Save(core.NewRecord(collection)); err != nil { // empty values
+		t.Fatal(err)
+	}
+
+	var rules []string
+	for _, macro := range []string{
+		"@now", "@yesterday", "@tomorrow", "@todayStart", "@todayEnd", "@monthStart", "@monthEnd", "@yearStart", "@yearEnd",
+	} {
+		rules = append(rules, "date > "+macro, macro+" >= date")
+	}
+	for _, macro := range []string{"@second", "@minute", "@hour", "@day", "@month", "@weekday", "@year"} {
+		rules = append(rules, "number > "+macro)
+	}
+	for _, field := range []string{"text", "number", "bool", "date", "json.date", "json.number", "select:each", "select:length", "rel.date", "rel.number", "date:lower"} {
+		for _, macro := range []string{"@todayStart", "@year"} {
+			for _, op := range []string{"=", "!=", "<=", "~", "!~"} {
+				rules = append(rules, field+" "+op+" "+macro)
+			}
+		}
+	}
+	rules = append(rules,
+		"@todayStart ~ text",
+		"rel.date ?> @now",
+		"@collection.rls_macro_related.date ?> @now",
+		"@now > @yesterday",
+		"@now < @yesterday",
+		"@now > '2020-01-01'",
+		"@year > 2020",
+		"@year > @month",
+		"@year = @now",
+		"@year = true",
+		"@now = null",
+		"@now != ''",
+		"strftime('%Y', @now) = strftime('%Y', date)",
+		"strftime('%Y-%m-%d', @now, '-1 day') = strftime('%Y-%m-%d', date)",
+		"strftime('%Y', date) = @year",
+		"strftime('%Y', date) ~ @year",
+		"geoDistance(point.lon, point.lat, @month, @month) < 100000",
+	)
+	visible := func(rule string) ([]string, []string) {
+		filtered, err := app.FindRecordsByFilter(collection, rule, "id", 0, 0)
+		if err != nil {
+			t.Fatalf("[%s] %v", rule, err)
+		}
+		expected := make([]string, len(filtered))
+		for i, r := range filtered {
+			expected[i] = r.Id
+		}
+
+		result := []string{}
+		err = tests.RunWithRLSRole(app, core.RLSAnonRole, "", func(txApp core.App) error {
+			return txApp.DB().Select("id").From(collection.Name).OrderBy("id").Column(&result)
+		})
+		if err != nil {
+			t.Fatalf("[%s] %v", rule, err)
+		}
+		return expected, result
+	}
+
+	for _, rule := range rules {
+		collection.ListRule = types.Pointer(rule)
+
+		compiled, err := core.CompileRLS(app, collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := compiled.Policies[0]; p.Status != core.RLSStatusTranslated || !strings.Contains(p.SQL, "statement_timestamp()") {
+			t.Errorf("[%s] Expected a translated policy with a SQL macro, got %s (%s)\n%s", rule, p.Status, p.Reason, p.SQL)
+			continue
+		}
+
+		if err := app.Save(collection); err != nil {
+			t.Fatalf("[%s] %v", rule, err)
+		}
+
+		// without the SELECT privilege the policy failed to apply
+		var state string
+		err = app.DB().NewQuery("SELECT [[value]]::jsonb->>{:id} FROM {{_params}} WHERE [[id]] = 'popgresRLS'").
+			Bind(map[string]any{"id": collection.Id}).
+			Row(&state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(state, "error:") {
+			t.Errorf("[%s] The policy failed to apply\n%s", rule, compiled.Policies[0].SQL)
+			continue
+		}
+
+		expected, result := visible(rule)
+		if !slices.Equal(expected, result) {
+			// the time could change between the queries
+			expected, result = visible(rule)
+		}
+		if !slices.Equal(expected, result) {
+			t.Errorf("[%s] Expected the records %v, got %v\n%s", rule, expected, result, compiled.Policies[0].SQL)
+		}
 	}
 }

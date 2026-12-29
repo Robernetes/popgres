@@ -48,6 +48,9 @@ var TokenFunctions = map[string]func(
 			if r.JSON {
 				return "popgres_to_number(" + r.Identifier + ")"
 			}
+			if isMacroSQL(r) {
+				return castedParam(r)
+			}
 			return r.Identifier
 		}
 

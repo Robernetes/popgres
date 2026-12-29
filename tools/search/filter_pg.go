@@ -154,7 +154,11 @@ func normalizeParamOperand(param, other *ResolverResult) {
 			other.Identifier = "(" + other.Identifier + ")::text"
 		}
 	case ValueTypeDate:
-		if kind != "text" || !isDateText(value) {
+		switch {
+		case kind == "text" && isMacroSQL(param):
+			// unlike the other params, it is a text expression without type inference
+			param.Identifier = "(" + param.Identifier + ")::timestamptz"
+		case kind != "text" || !isDateText(value):
 			other.Identifier = "(" + other.Identifier + ")::text"
 		}
 	}
@@ -245,7 +249,12 @@ func plainParamValue(result *ResolverResult) any {
 // castedParam returns the identifier of a plain param with an explicit
 // cast based on its Go value type (the text values are left untouched).
 func castedParam(result *ResolverResult) string {
-	switch plainParamValue(result).(type) {
+	switch v := plainParamValue(result).(type) {
+	case MacroSQL:
+		if v.number {
+			return result.Identifier + "::double precision"
+		}
+		return result.Identifier
 	case float64, float32, int, int64, int32, int16, int8, uint, uint64, uint32, uint16, uint8:
 		return result.Identifier + "::double precision"
 	case bool:
@@ -257,7 +266,12 @@ func castedParam(result *ResolverResult) string {
 
 // paramKind returns the kind of the plain param value ("number", "bool" or "text").
 func paramKind(result *ResolverResult) string {
-	switch plainParamValue(result).(type) {
+	switch v := plainParamValue(result).(type) {
+	case MacroSQL:
+		if v.number {
+			return "number"
+		}
+		return "text"
 	case float64, float32, int, int64, int32, int16, int8, uint, uint64, uint32, uint16, uint8:
 		return "number"
 	case bool:
@@ -273,6 +287,11 @@ func jsonbOperand(result *ResolverResult) string {
 		switch plainParamValue(result).(type) {
 		case nil:
 			return "NULL"
+		case MacroSQL:
+			if paramKind(result) == "number" {
+				return "to_jsonb(" + castedParam(result) + ")"
+			}
+			return "to_jsonb(" + result.Identifier + "::text)"
 		case string, []byte:
 			return "to_jsonb(" + result.Identifier + "::text)"
 		case float64, float32, int, int64, int32, int16, int8, uint, uint64, uint32, uint16, uint8:

@@ -129,6 +129,28 @@ func NewRecordFieldResolver(
 	return r
 }
 
+// rlsFieldResolver is the search resolver of the RLS policies.
+type rlsFieldResolver struct {
+	*RecordFieldResolver
+}
+
+// UseMacroSQL implements [search.MacroSQLResolver] interface.
+//
+// The policies are stored in the database, so their time macros
+// must be evaluated by Postgres on each query.
+func (r rlsFieldResolver) UseMacroSQL() bool {
+	return true
+}
+
+// searchResolver returns the resolver to use for building the filter expressions.
+func (r *RecordFieldResolver) searchResolver() search.FieldResolver {
+	if r.rls != nil {
+		return rlsFieldResolver{r}
+	}
+
+	return r
+}
+
 // @todo think of a better a way how to call it automatically after BuildExpr
 //
 // UpdateQuery implements `search.FieldResolver` interface.
@@ -182,7 +204,7 @@ func (r *RecordFieldResolver) updateQueryWithCollectionListRule(c *Collection, t
 	// Without the empty check the query will always evaluate to FALSE
 	// when one of the "a" or "b" relation fields are empty,
 	// even if for example "a.name != ''" is true.
-	expr, err := search.FilterData("id='' || (\n" + *c.ListRule + "\n)").BuildExpr(&cloneR)
+	expr, err := search.FilterData("id='' || (\n" + *c.ListRule + "\n)").BuildExpr(cloneR.searchResolver())
 	if err != nil {
 		return fmt.Errorf("failed to build %q ListRule join subquery filter expression: %w", c.Name, err)
 	}
