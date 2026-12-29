@@ -3,6 +3,7 @@
 - New `search` field type for the full text search of the text fields of a collection (a generated `tsvector` column with a GIN index, always in sync also for the SQL changes), with the word stemming of a Postgres text search language. Filter with `field ~ 'words'` (web search syntax: phrases, `or` and `-word`) and sort by relevance with `-@textRank(field, 'words')`. See [SEARCH.md](docs/SEARCH.md).
 - Fixed the time macros (`@now`, `@todayStart`, etc.) of the API rules in the RLS policies: they were compiled to the fixed time of the last collection change, so eg. a rule like `expires > @now` kept showing the expired records to the direct SQL clients and in strict mode. They are now evaluated on each query. The existing policies are regenerated on the first start (system migration).
 - Fixed the first records query of each database connection failing after a collection field change ("cached plan must not change result type"): the query is retried (outside of a transaction).
+- Fixed a deadlock when the settings are saved while they are being reloaded (eg. after a change made by another node or by the periodic resync): the save never finished and the settings stayed locked until a restart.
 - `popgres-import` fixes:
     - A repeated import (`-force`) no longer deletes the storage files of the replaced collections. **With S3 they were the original PocketBase files**, because the imported settings use the same bucket.
     - A repeated import with `-dir` replaces the already copied files, instead of failing with "file exists" after the database was imported.

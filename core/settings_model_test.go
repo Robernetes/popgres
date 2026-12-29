@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -23,6 +24,78 @@ func TestSettingsDelete(t *testing.T) {
 	err := app.Delete(app.Settings())
 	if err == nil {
 		t.Fatal("Exected settings delete to fail")
+	}
+}
+
+// The settings can be reloaded (eg. after a change made by another cluster node)
+// while they are being saved or serialized, so these methods must not acquire
+// the settings read lock twice (a writer waiting between the two locks deadlocks both).
+func TestSettingsConcurrentReload(t *testing.T) {
+	t.Parallel()
+
+	// not bootstrapped (the database is never opened)
+	app := core.NewBaseApp(core.BaseAppConfig{DatabaseURL: "postgres://localhost/unused"})
+
+	scenarios := []struct {
+		name string
+		read func(s *core.Settings) error
+	}{
+		{"DBExport", func(s *core.Settings) error {
+			_, err := s.DBExport(app)
+			return err
+		}},
+		{"String", func(s *core.Settings) error {
+			if s.String() == "" {
+				return errors.New("expected non-empty string")
+			}
+			return nil
+		}},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			settings, err := app.Settings().Clone()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			stop := make(chan struct{})
+			writerDone := make(chan struct{})
+			go func() {
+				defer close(writerDone)
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						settings.MarkAsNotNew()
+					}
+				}
+			}()
+
+			readerDone := make(chan error, 1)
+			go func() {
+				for range 5000 {
+					if err := s.read(settings); err != nil {
+						readerDone <- err
+						return
+					}
+				}
+				readerDone <- nil
+			}()
+
+			select {
+			case err := <-readerDone:
+				close(stop)
+				<-writerDone
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(30 * time.Second):
+				close(stop)
+				t.Fatal("Deadlock between the settings read and write locks")
+			}
+		})
 	}
 }
 

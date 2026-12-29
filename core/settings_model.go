@@ -237,9 +237,8 @@ func (s *Settings) PostScan() error {
 
 // String returns a serialized string representation of the current settings.
 func (s *Settings) String() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
+	// popgres: MarshalJSON acquires the read lock (locking it here too could
+	// deadlock with a concurrent settings reload)
 	raw, _ := s.MarshalJSON()
 	return string(raw)
 }
@@ -255,7 +254,9 @@ func (s *Settings) DBExport(app App) (map[string]any, error) {
 		"id": s.PK(),
 	}
 
-	if s.IsNew() {
+	// popgres: the field is used instead of IsNew() because the read lock is already
+	// acquired (locking it twice could deadlock with a concurrent settings reload)
+	if s.isNew {
 		result["created"] = now
 	}
 	result["updated"] = now
