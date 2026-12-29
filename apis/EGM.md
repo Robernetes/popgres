@@ -183,7 +183,7 @@ Outside `/api`:
 
 - `/api/sql` returns at most 1000 rows and silently drops the rest. It stops after 3 minutes, even if the client is gone. Statements that start with a known write keyword return only the affected rows.
 - Thumbnails are created only for `100x100` and the sizes set in the file field.
-- A restore or a new backup is rejected while another backup is active on any node.
+- A new backup is rejected while another backup is active on any node.
 
 ## Side Effects
 
@@ -193,7 +193,8 @@ Outside `/api`:
 - Cluster tables: `_rate_limits` (one write per checked request in cluster mode), `_kv_ttl` (email resend limits, forwarded requests, Apple names) and `_realtime_events` (deleted record snapshots). Nodes are notified with Postgres `NOTIFY`.
 - Files: record files, thumbnails and backups, on the local disk or S3.
 - Network: OAuth2 providers, avatar downloads and emails. Most emails are sent in background goroutines, but the email change mail is sent during the request, and the login alert blocks the request for up to 15 seconds.
-- `POST /api/backups/{key}/restore` and `POST /api/crons/{id}` answer 204 first and do the work in the background. Later errors are not in the response.
+- `POST /api/crons/{id}` answers 204 first and does the work in the background. Later errors are not in the response.
+- `POST /api/backups/{key}/restore` always answers 400, because a running app can't be restored. Use `popgres restore`.
 - Each request can write a log entry in the background, depending on the log settings.
 - Hooks: most handlers trigger an `On...Request` hook of `core`. Exceptions include `/api/sql`, `/api/rls/token`, vector search, collection truncate and `dry-run-view`.
 

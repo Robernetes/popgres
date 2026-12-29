@@ -11,18 +11,17 @@ The Backups settings page. It lists, creates, uploads, downloads and deletes bac
 - `openBackupCreateModal({ oncreated })` and `openBackupRestoreModal(key)`.
 
 ## Invariants
-- The popgres server does not support restoring from the dashboard. `POST /api/backups/{key}/restore` answers 204, but the background job always fails with `ErrRestoreNotSupported` and is only logged. The restore modal still treats the response as a success. Use the `popgres restore <backup>` command with the app stopped.
-- Restore requires typing the backup name. Upload and delete require a confirmation.
+- The popgres server does not support restoring from the dashboard: `POST /api/backups/{key}/restore` answers 400. The restore modal makes no request and only shows the `popgres restore <backup> --yes` command, to run with the app stopped.
+- Upload and delete require a confirmation.
 - Uploaded files are not validated, and the page warns about it.
 - A new backup cannot be created while the health check reports `canBackup` as false.
 - The create modal closes after 1.5 seconds, while the server keeps working on the backup.
 - Automatic backups are on only when `backups.cron` is not empty.
 
 ## Side Effects
-- `app.pb.backups`: `getFullList`, `create`, `upload`, `delete`, `restore` and `getDownloadURL`, with `app.pb.files.getToken` for the downloads.
+- `app.pb.backups`: `getFullList`, `create`, `upload`, `delete` and `getDownloadURL`, with `app.pb.files.getToken` for the downloads.
 - `app.pb.settings.getAll` and `app.pb.settings.update`, and an update of `app.store.settings`.
 - Calls `app.pb.health.check` every 3.5 seconds while the list is visible.
-- Reloads the browser page 2 seconds after a restore request.
 
 ## Verification
 - Run: `npm --prefix ui run build`

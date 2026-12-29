@@ -70,9 +70,10 @@ window.app.components.s3Test = function(propsArg = {}) {
         }, 30000);
 
         try {
-            await app.pb.props.testS3(props.testFilesystem, {
+            await app.pb.settings.testS3(props.testFilesystem, {
                 requestKey: testRequestKey,
             });
+            clearTimeout(testTimeoutId);
             data.testError = null;
             data.isTesting = false;
         } catch (err) {

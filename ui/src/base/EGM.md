@@ -36,7 +36,7 @@ The shared UI building blocks of the dashboard: header, modals, toasts, tooltips
 - `appHeader` clears the session on logout and writes `app.store.userColorScheme`.
 - Appends the shared tooltip, toasts container, confirmation modal and autocomplete dropdown to `document.body`.
 - Installs permanent document listeners for the `invalid` and `toggle` events.
-- `s3Test` calls `app.pb.props.testS3`. Nothing in `ui/src` defines `app.pb.props`, so do not rely on its result until this is fixed.
+- `s3Test` calls `app.pb.settings.testS3`, which tests the saved S3 settings and not the unsaved form values.
 
 ## Verification
 - Run: `npm --prefix ui run build`

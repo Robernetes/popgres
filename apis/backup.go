@@ -8,7 +8,6 @@ import (
 
 	"github.com/Robernetes/popgres/core"
 	"github.com/Robernetes/popgres/tools/router"
-	"github.com/Robernetes/popgres/tools/routine"
 	"github.com/Robernetes/popgres/tools/types"
 )
 
@@ -144,18 +143,11 @@ func backupRestore(e *core.RequestEvent) error {
 		return e.BadRequestError("Missing or invalid backup file.", err)
 	}
 
-	routine.FireAndForget(func() {
-		// give some optimistic time to write the response before restarting the app
-		time.Sleep(1 * time.Second)
-
-		// wait max 10 minutes to fetch the backup
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-		defer cancel()
-
-		if err := e.App.RestoreBackup(ctx, key); err != nil {
-			e.App.Logger().Error("Failed to restore backup", "key", key, "error", err.Error())
-		}
-	})
-
-	return e.NoContent(http.StatusNoContent)
+	// popgres: the database of a running app can't be restored, so report it
+	// to the client instead of failing in the background after a successful response
+	return e.BadRequestError(
+		"Restoring a backup from a running app is not supported. "+
+			"Stop all the app instances and run \"popgres restore "+key+" --yes\" instead.",
+		core.ErrRestoreNotSupported,
+	)
 }
