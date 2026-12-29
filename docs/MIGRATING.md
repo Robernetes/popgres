@@ -6,7 +6,7 @@ It is a separate binary because it is the only part of popgres that reads SQLite
 
 ## Steps
 
-1. Stop the PocketBase app (or make a copy of `pb_data` from a backup) so that the SQLite files are consistent.
+1. Stop the PocketBase app (or make a copy of `pb_data` from a backup) so that the SQLite files are consistent. The import opens them in read-only mode. If the app was not stopped cleanly, keep the `data.db-wal` file next to `data.db`: it has the last changes.
 2. Prepare an empty Postgres 17+ database for popgres (with the `pgcrypto` extension, and `vector` if you plan to use vector fields).
 3. Run the import:
 
@@ -61,4 +61,6 @@ API rules enforced only by the API (not translatable to RLS policies): 2
 
 ## Repeating the import
 
-The import into an empty database is deterministic. To repeat it (eg. after fixing the source), run it again with `-force`: the collections and their records are replaced and the logs already imported are skipped.
+The import into an empty database is deterministic. To repeat it (eg. after fixing the source), run it again with `-force`: the collections and their records are replaced, the files are copied again and the logs already imported are skipped.
+
+The import never deletes files: the files in the target `storage` directory that are not in the source are kept, and the files of an S3 bucket are not changed. Don't repeat an import with the `-force` option of popgres v1.1 or older if the files are in S3: it deletes the files of the replaced collections from the bucket.

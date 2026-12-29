@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -130,10 +133,17 @@ func sortedKeys[T any](m map[string]T) []string {
 	return keys
 }
 
+// filesDeleteHookId is the id of the core hook that removes
+// the storage files of the deleted collections and records.
+const filesDeleteHookId = "__pbFilesManagerDelete__"
+
 // Import copies the collections, records, settings and (optionally) the logs
 // of the PocketBase pb_data directory into the provided bootstrapped popgres app.
 //
 // The storage files are not copied (see [CopyStorage]).
+//
+// The app must be used only for the import, because the automatic removal
+// of the files of its deleted models is disabled.
 func Import(app core.App, pbDataDir string, opts Options) (*Report, error) {
 	report := &Report{
 		Records:       map[string]int{},
@@ -142,6 +152,12 @@ func Import(app core.App, pbDataDir string, opts Options) (*Report, error) {
 		FailedRules:   map[string][]string{},
 		APIOnlyRules:  map[string][]string{},
 	}
+
+	// The replaced collections keep their id, so the files of the deleted ones are
+	// also the files of the imported ones. With S3 they are the original PocketBase
+	// files, and with the local storage the removal (in the background)
+	// could delete the files copied by CopyStorage.
+	app.OnModelAfterDeleteSuccess().Unbind(filesDeleteHookId)
 
 	src, err := openSQLite(filepath.Join(pbDataDir, "data.db"))
 	if err != nil {
@@ -232,12 +248,42 @@ func Import(app core.App, pbDataDir string, opts Options) (*Report, error) {
 	return report, nil
 }
 
+// openSQLite opens the SQLite database in read-only mode.
 func openSQLite(path string) (*dbx.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("missing SQLite database %s: %w", path, err)
 	}
 
-	return dbx.Open("sqlite", path+"?mode=ro")
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+
+	// the options of a path that is not a "file:" URI are ignored by the driver
+	uriPath := filepath.ToSlash(absPath)
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath // eg. "C:/pb_data/data.db"
+	}
+
+	// Without a WAL or a rollback journal (the app was stopped cleanly) the database is
+	// opened as immutable, so that SQLite doesn't create the -wal and -shm files
+	// (it also works from a read-only file system). Otherwise the changes
+	// of these files would be ignored without an error.
+	query := "mode=ro"
+	if !pathExists(path+"-wal") && !pathExists(path+"-journal") {
+		query += "&immutable=1"
+	}
+
+	uri := url.URL{Scheme: "file", Path: uriPath, RawQuery: query}
+
+	return dbx.Open("sqlite", uri.String())
+}
+
+// pathExists reports whether the path exists (or can't be checked).
+func pathExists(path string) bool {
+	_, err := os.Lstat(path)
+
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 // sourceCollection is a raw collection row of the PocketBase _collections table.
@@ -831,11 +877,89 @@ func importLogs(app core.App, auxPath string) (int, error) {
 
 // CopyStorage copies the local storage files of the PocketBase pb_data
 // directory into the popgres data directory.
+//
+// The existing files with the same path are replaced, so the copy can
+// be repeated. The other files of the target are not changed.
 func CopyStorage(pbDataDir string, popgresDataDir string) error {
 	srcStorage := filepath.Join(pbDataDir, core.LocalStorageDirName)
-	if _, err := os.Stat(srcStorage); err != nil {
+	srcInfo, err := os.Stat(srcStorage)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil // nothing to copy
 	}
+	if err != nil {
+		return err
+	}
 
-	return os.CopyFS(filepath.Join(popgresDataDir, core.LocalStorageDirName), os.DirFS(srcStorage))
+	destStorage := filepath.Join(popgresDataDir, core.LocalStorageDirName)
+	if destInfo, err := os.Stat(destStorage); err == nil && os.SameFile(srcInfo, destInfo) {
+		return nil // the files are already there
+	}
+
+	return fs.WalkDir(os.DirFS(srcStorage), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		src := filepath.Join(srcStorage, filepath.FromSlash(name))
+		dest := filepath.Join(destStorage, filepath.FromSlash(name))
+
+		switch entry.Type() {
+		case fs.ModeDir:
+			return os.MkdirAll(dest, 0o777)
+		case fs.ModeSymlink:
+			target, err := os.Readlink(src)
+			if err != nil {
+				return err
+			}
+			if err := os.Remove(dest); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return os.Symlink(target, dest)
+		case 0:
+			return copyFile(src, dest)
+		default:
+			return &fs.PathError{Op: "copy", Path: src, Err: fs.ErrInvalid}
+		}
+	})
+}
+
+// copyFile copies a single regular file and replaces the existing one.
+//
+// The content is written to a temp file and renamed, so an interrupted copy
+// doesn't leave an incomplete file (and dest could be a link to src).
+func copyFile(src string, dest string) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+
+	temp := filepath.Join(filepath.Dir(dest), ".popgres_import.tmp")
+
+	// leftover of an interrupted copy
+	if err := os.Remove(temp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	out, err := os.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666|info.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(temp)
+		}
+	}()
+
+	_, copyErr := io.Copy(out, in)
+	if err := errors.Join(copyErr, out.Close()); err != nil {
+		return &fs.PathError{Op: "copy", Path: src, Err: err}
+	}
+
+	return os.Rename(temp, dest)
 }
