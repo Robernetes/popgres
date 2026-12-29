@@ -77,13 +77,46 @@ type clusterFingerprints struct {
 	values map[string]string
 }
 
-// check reports whether the initial state was loaded and whether
-// the fingerprint of the topic is the same as the stored one.
-func (f *clusterFingerprints) check(topic string, fingerprint string) (loaded bool, unchanged bool) {
+// claim stores the fingerprint of the state that the caller is going to load (so that
+// the same state is not loaded again in the meantime), and reports whether the initial
+// state was loaded and whether the fingerprint is the same as the stored one.
+//
+// Nothing is stored before the initial state is loaded, because it could be replaced
+// by the older state that the bootstrap is loading.
+//
+// The caller must call [clusterFingerprints.confirm] after the load.
+func (f *clusterFingerprints) claim(topic string, fingerprint string) (loaded bool, unchanged bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	return f.loaded, f.values[topic] == fingerprint
+	if f.values[topic] == fingerprint {
+		return f.loaded, true
+	}
+
+	if f.loaded {
+		f.values[topic] = fingerprint
+	}
+
+	return f.loaded, false
+}
+
+// confirm reports whether the fingerprint of the loaded state is still the stored one.
+//
+// If it isn't, another state was loaded at the same time and it is unknown which
+// one was applied last, so the fingerprint is cleared and the state must be loaded again.
+func (f *clusterFingerprints) confirm(topic string, fingerprint string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.values[topic] == fingerprint {
+		return true
+	}
+
+	if f.values != nil {
+		f.values[topic] = ""
+	}
+
+	return false
 }
 
 func (f *clusterFingerprints) set(topic string, fingerprint string) {
@@ -94,6 +127,22 @@ func (f *clusterFingerprints) set(topic string, fingerprint string) {
 		f.values = map[string]string{}
 	}
 	f.values[topic] = fingerprint
+}
+
+// isLoaded reports whether the initial state was loaded by the bootstrap.
+func (f *clusterFingerprints) isLoaded() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.loaded
+}
+
+// markLoaded marks the initial state as loaded by the bootstrap.
+func (f *clusterFingerprints) markLoaded() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.loaded = true
 }
 
 // reset marks the state as not loaded (eg. on bootstrap clear).
@@ -115,15 +164,44 @@ func (app *BaseApp) clusterStateFingerprints() map[string]string {
 	return values
 }
 
-// initClusterFingerprints stores the fingerprints of the state loaded by the bootstrap.
+// initClusterFingerprints stores the fingerprints of the state that the bootstrap is going to load.
 //
-// The fingerprints must be taken before the state is loaded (so that the cached
-// state is never older than its fingerprint, see registerNotifyWatcherHooks).
-func (app *BaseApp) initClusterFingerprints(values map[string]string) {
+// It must be called before the state is loaded (so that the cached state is never
+// older than its fingerprint, see registerNotifyWatcherHooks), followed
+// by [clusterFingerprints.markLoaded] after the load.
+func (app *BaseApp) initClusterFingerprints() {
+	values := app.clusterStateFingerprints()
+
 	app.clusterFingerprints.mu.Lock()
-	app.clusterFingerprints.loaded = true
+	app.clusterFingerprints.loaded = false
 	app.clusterFingerprints.values = values
 	app.clusterFingerprints.mu.Unlock()
+}
+
+// reloadSavedSettings calls the reload function after a settings change made by the
+// current node, and stores the fingerprint of the change so that the next
+// resync doesn't load the same settings again.
+func (app *BaseApp) reloadSavedSettings(reload func() error) error {
+	// note: the fingerprint is taken before the reload so that
+	// a change made during the reload is detected by the next resync
+	fingerprint, fingerprintErr := app.clusterStateFingerprint(clusterTopicSettings)
+	if fingerprintErr != nil {
+		return reload()
+	}
+
+	app.clusterFingerprints.set(clusterTopicSettings, fingerprint)
+
+	err := reload()
+	if err != nil {
+		app.clusterFingerprints.set(clusterTopicSettings, "") // retry on the next resync
+		return err
+	}
+
+	if !app.clusterFingerprints.confirm(clusterTopicSettings, fingerprint) {
+		app.cluster.Resync()
+	}
+
+	return nil
 }
 
 // clusterStateFingerprint returns a hash of the stored state of the cluster topic
@@ -171,7 +249,8 @@ func (app *BaseApp) registerNotifyWatcherHooks() {
 		var onlyIfChangedMu sync.Mutex
 		onlyIfChanged := true
 
-		run := coalesced(func() {
+		var run func()
+		run = coalesced(func() {
 			if !app.IsBootstrapped() {
 				return
 			}
@@ -190,13 +269,13 @@ func (app *BaseApp) registerNotifyWatcherHooks() {
 				return
 			}
 
-			loaded, unchanged := app.clusterFingerprints.check(topic, fingerprint)
-
 			// the resync waits for the initial state loaded by the bootstrap
 			// (otherwise it could replace the state that is being loaded)
-			if check && !loaded {
+			if check && !app.clusterFingerprints.isLoaded() {
 				return
 			}
+
+			loaded, unchanged := app.clusterFingerprints.claim(topic, fingerprint)
 
 			// the cached state is already up to date (eg. a change message and a resync
 			// of the same change; the cached state is never older than its fingerprint
@@ -209,10 +288,16 @@ func (app *BaseApp) registerNotifyWatcherHooks() {
 
 			if err := fn(); err != nil {
 				app.Logger().Warn("Failed to reload the cached app state after a cluster change", slog.String("topic", topic), slog.String("error", err.Error()))
-				fingerprint = "" // retry on the next resync
+				if loaded {
+					app.clusterFingerprints.set(topic, "") // retry on the next resync
+				}
+				return
 			}
 
-			app.clusterFingerprints.set(topic, fingerprint)
+			// another change was loaded at the same time (eg. saved by the current node)
+			if loaded && !app.clusterFingerprints.confirm(topic, fingerprint) {
+				run()
+			}
 		}, onPanic)
 
 		return func(onlyIfChangedArg bool) {

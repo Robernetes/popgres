@@ -239,6 +239,7 @@ Each type has a struct named after it: `TextField`, `EditorField`, `EmailField`,
 ### Cluster and realtime
 
 - Messages between nodes can be lost. Any new synchronized state needs a topic, a fingerprint and a resync handler in `notify_watcher.go`.
+- A fingerprint is stored before its state is loaded and confirmed after the load. If another load changed it in the meantime, the state is loaded again, so the cache is never left older than its fingerprint.
 - The messages are published in the after success hooks, once the change is committed.
 - Every cron run is claimed in the database, also without cluster mode. If the claim fails, the job skips that run.
 - Published tables need `REPLICA IDENTITY FULL` before they join the publication.

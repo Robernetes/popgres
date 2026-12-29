@@ -568,7 +568,7 @@ func (app *BaseApp) Bootstrap() error {
 			return err
 		}
 
-		fingerprints := app.clusterStateFingerprints()
+		app.initClusterFingerprints()
 
 		if err := app.ReloadCachedCollections(); err != nil {
 			return err
@@ -579,7 +579,7 @@ func (app *BaseApp) Bootstrap() error {
 		}
 
 		// popgres: the cluster state fingerprints and the realtime source
-		app.initClusterFingerprints(fingerprints)
+		app.clusterFingerprints.markLoaded()
 
 		app.initRealtimeSource()
 

@@ -42,7 +42,8 @@ func (app *BaseApp) registerSettingsHooks() {
 			// the Settings model is the app one or a different one
 			return errors.Join(
 				me.App.Settings().PostScan(),
-				me.App.ReloadSettings(),
+				// popgres: with the cluster state fingerprint of the change
+				app.reloadSavedSettings(me.App.ReloadSettings),
 			)
 		}
 

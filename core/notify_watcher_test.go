@@ -3,8 +3,11 @@ package core_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -317,5 +320,129 @@ func TestNotifyWatcher_ResyncLostChange(t *testing.T) {
 			t.Fatalf("Expected the resynced list rule, got %v", users.ListRule)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// A node must not reload again the settings that it has just saved (or created
+// on its first start) when the cluster state is resynced.
+func TestNotifyWatcher_ResyncOwnSettingsChange(t *testing.T) {
+	t.Parallel()
+
+	// a new database, so the settings are created by the bootstrap
+	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
+	defer app.ClearBootstrap()
+
+	var reloads atomic.Int32
+	app.OnSettingsReload().BindFunc(func(e *core.SettingsReloadEvent) error {
+		reloads.Add(1)
+		return e.Next()
+	})
+
+	if err := app.Bootstrap(); err != nil {
+		t.Fatal(err)
+	}
+
+	expectReloads := func(action string, expected int32) {
+		t.Helper()
+
+		for range 5 {
+			app.Cluster().Resync()
+			time.Sleep(100 * time.Millisecond)
+		}
+
+		if total := reloads.Swap(0); total != expected {
+			t.Fatalf("[%s] Expected %d settings reloads, got %d", action, expected, total)
+		}
+	}
+
+	expectReloads("bootstrap", 1)
+
+	app.Settings().Meta.AppName = "test_saved"
+	if err := app.Save(app.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	expectReloads("save", 1)
+
+	// a change made without the app (eg. a lost message of another node) is still detected
+	_, err := app.DB().NewQuery("UPDATE {{_params}} SET [[value]] = jsonb_set([[value]]::jsonb, '{meta,appName}', '\"test_external\"')::text WHERE [[id]] = 'settings'").Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectReloads("external change", 1)
+
+	// note: String() reads the settings with their lock
+	if raw := app.Settings().String(); !strings.Contains(raw, `"appName":"test_external"`) {
+		t.Fatalf("Expected the external settings change to be loaded, got\n%s", raw)
+	}
+}
+
+// The settings of all nodes must match the stored ones after concurrent changes
+// (without waiting for the periodic resync).
+func TestNotifyWatcher_ConcurrentSettingsChanges(t *testing.T) {
+	t.Parallel()
+
+	db, err := tests.NewTestDatabase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tests.DropTestDatabase(db.Name)
+
+	nodes := make([]*core.BaseApp, 3)
+	for i := range nodes {
+		nodes[i] = core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir(), DatabaseURL: db.URL})
+		if err := nodes[i].Bootstrap(); err != nil {
+			t.Fatal(err)
+		}
+		defer nodes[i].ClearBootstrap()
+
+		select {
+		case <-nodes[i].Cluster().Ready():
+		case <-time.After(5 * time.Second):
+			t.Fatalf("node %d cluster LISTEN timeout", i)
+		}
+	}
+
+	for round := range 10 {
+		var wg sync.WaitGroup
+		for i, node := range nodes {
+			wg.Go(func() {
+				for n := range 5 {
+					settings, err := node.Settings().Clone()
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					settings.Meta.AppName = fmt.Sprintf("round%d_node%d_%d", round, i, n)
+					if err := node.Save(settings); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			})
+			wg.Go(func() {
+				for range 5 {
+					node.Cluster().Resync()
+					time.Sleep(time.Millisecond)
+				}
+			})
+		}
+		wg.Wait()
+
+		var stored string
+		err := nodes[0].DB().NewQuery("SELECT [[value]]::jsonb->'meta'->>'appName' FROM {{_params}} WHERE [[id]] = 'settings'").Row(&stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for i, node := range nodes {
+			expected := fmt.Sprintf(`"appName":%q`, stored)
+			deadline := time.Now().Add(5 * time.Second)
+			for !strings.Contains(node.Settings().String(), expected) {
+				if time.Now().After(deadline) {
+					t.Fatalf("[round %d] Expected node %d to load %s, got\n%s", round, i, expected, node.Settings())
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
 	}
 }
