@@ -73,6 +73,8 @@ The records list can be sorted by the distance to a vector with the special `@ve
 GET /api/collections/docs/records?sort=@vectorDistance(embedding,[0.01,-0.02,...]),-created
 ```
 
+The vector is part of the URL (eg. about 20 KB for 1536 dimensions), and many reverse proxies limit the URL length (eg. 8 KB by default in nginx). For large vectors raise that limit or use the [`vector-search`](#vector-search-endpoint) endpoint, which receives the vector in the request body.
+
 ## MCP
 
 With the MCP server enabled, the collections with vector fields have a `vector_search_<collection>` tool (see [MCP.md](MCP.md)).

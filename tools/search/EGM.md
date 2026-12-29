@@ -19,8 +19,8 @@ Converts the `filter`, `sort` and paging parameters of the API to PostgreSQL que
 - Filter values are always bound as parameters, never written in the SQL. Sort expressions have no parameters, so `@vectorDistance` parses each number and `@textRank` encodes the text as hex.
 - `MacroSQL` can't be a bound param: the caller must inline its SQL. Code that reads the Go value of a param must handle it, because `cast.ToString` returns an empty string for it. Each macro of `identifierMacros` needs its equivalent in `macroSQL`.
 - Only the fields accepted by the `FieldResolver` can be used. `NewSimpleFieldResolver()` without fields rejects all of them.
-- Limits: 200 expressions per filter, 3500 bytes per filter, 8 sort fields, 255 bytes per sort field, 1000 rows per page (default 30).
-- The 255 byte limit includes the arguments of `@vectorDistance` and `@textRank`, so a long vector is rejected.
+- Limits: 200 expressions per filter, 3500 bytes per filter, 8 sort fields, 255 bytes per sort field (400,000 for `@vectorDistance`), 1000 rows per page (default 30).
+- The 255 byte limit includes the arguments of `@textRank`. `@vectorDistance` has its own limit, because the vector is part of the sort field.
 - The count and the data queries run at the same time. Use `Sequential(true)` when the query belongs to a transaction. `SkipTotal(true)` skips the count and returns -1 totals.
 - `=` and `!=` treat NULL and the empty text as equal, unless one side has `NullFallbackDisabled` (for example, a JSON path).
 - `~` is `ILIKE`, without case. If the value has no `%`, it is wrapped in `%` and its wildcards are escaped.

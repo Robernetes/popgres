@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json/v2"
 	"net/http"
 	"net/url"
 	"testing"
@@ -163,6 +164,44 @@ func TestVectorSearch(t *testing.T) {
 	listFirst, _ := listItems[0].(map[string]any)
 	if listFirst["title"] != "d" {
 		t.Fatalf("Expected the closest record first in the sorted list, got %v", listFirst["title"])
+	}
+
+	// a vector with the size of a real embedding (longer than the regular sort fields)
+	largeCollection := core.NewBaseCollection("vlarge")
+	largeCollection.Fields.Add(
+		&core.TextField{Name: "title"},
+		&core.VectorField{Name: "embedding", Dimensions: 1536},
+	)
+	largeCollection.ListRule = types.Pointer("")
+	if err := app.Save(largeCollection); err != nil {
+		t.Fatal(err)
+	}
+	largeVector := func(position int) types.Vector {
+		v := make(types.Vector, 1536)
+		for i := range v {
+			v[i] = -0.0123456789
+		}
+		v[position] = 1
+		return v
+	}
+	for i, title := range []string{"first", "second"} {
+		record := core.NewRecord(largeCollection)
+		record.Set("title", title)
+		record.Set("embedding", largeVector(i))
+		if err := app.Save(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, title := range []string{"first", "second"} {
+		raw, err := json.Marshal(largeVector(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		list := client.mustDo(200, http.MethodGet, "/api/collections/vlarge/records?sort="+url.QueryEscape("@vectorDistance(embedding,"+string(raw)+")"), nil)
+		items, _ := list["items"].([]any)
+		if len(items) != 2 || items[0].(map[string]any)["title"] != title {
+			t.Fatalf("Expected %q first in the list sorted by a large vector", title)
+		}
 	}
 
 	// validation errors

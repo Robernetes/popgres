@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/Robernetes/popgres/tools/dbutils"
 	"github.com/Robernetes/popgres/tools/routine"
@@ -30,6 +31,12 @@ const (
 
 	// MaxSortFieldLength specifies the max allowed individual sort field parsable length.
 	MaxSortFieldLength int = 255
+
+	// MaxVectorSortFieldLength specifies the max allowed length of a @vectorDistance sort
+	// field (enough for a vector of 16000 dimensions with about 25 characters per number).
+	//
+	// popgres: the vector is part of the sort field
+	MaxVectorSortFieldLength int = 400_000
 )
 
 // Common search errors.
@@ -263,7 +270,12 @@ func (s *Provider) Exec(items any) (*Result, error) {
 		return nil, ErrSortExprLimit
 	}
 	for _, sortField := range s.sort {
-		if len(sortField.Name) > MaxSortFieldLength {
+		// popgres: the @vectorDistance fields contain the vector
+		maxLength := MaxSortFieldLength
+		if strings.HasPrefix(sortField.Name, vectorDistanceSortKey) {
+			maxLength = MaxVectorSortFieldLength
+		}
+		if len(sortField.Name) > maxLength {
 			return nil, ErrSortFieldLengthLimit
 		}
 		expr, err := sortField.BuildExpr(s.fieldResolver)

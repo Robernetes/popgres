@@ -604,6 +604,16 @@ func TestProviderFilterAndSortLimits(t *testing.T) {
 			true,
 		},
 		{
+			"> max vector distance sort length",
+			[]FilterData{},
+			[]SortField{
+				{"@vectorDistance(test1,[" + strings.Repeat("1,", MaxVectorSortFieldLength/2) + "1])", SortAsc},
+			},
+			0,
+			10,
+			true,
+		},
+		{
 			"<= max sort exprs",
 			[]FilterData{},
 			[]SortField{

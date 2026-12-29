@@ -132,14 +132,19 @@ func splitSortFields(str string) []string {
 // buildVectorDistanceSort builds the pgvector distance expression of
 // the "@vectorDistance(field, [1,2,3], metric)" sort field.
 func buildVectorDistanceSort(name string, fieldResolver FieldResolver) (string, error) {
-	invalidErr := fmt.Errorf("invalid sort field %q, expected @vectorDistance(field, [numbers...], [metric])", name)
+	// the vector could be very long
+	shortName := name
+	if len(shortName) > MaxSortFieldLength {
+		shortName = shortName[:MaxSortFieldLength] + "..."
+	}
+	invalidErr := fmt.Errorf("invalid sort field %q, expected @vectorDistance(field, [numbers...], [metric])", shortName)
 
 	if !strings.HasSuffix(name, ")") {
 		return "", invalidErr
 	}
 
 	args := splitSortFields(name[len(vectorDistanceSortKey) : len(name)-1])
-	if len(args) < 2 || len(args) > 3 {
+	if len(args) < 2 || len(args) > 3 || len(args[0]) > MaxSortFieldLength {
 		return "", invalidErr
 	}
 

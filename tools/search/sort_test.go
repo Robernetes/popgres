@@ -3,6 +3,7 @@ package search_test
 import (
 	"encoding/json/v2"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Robernetes/popgres/tools/search"
@@ -42,6 +43,7 @@ func TestSortFieldBuildExpr(t *testing.T) {
 		{search.SortField{"@vectorDistance(test1,[1,'a'])", search.SortAsc}, true, ""},
 		{search.SortField{"@vectorDistance(test1,[1,2]); DROP TABLE x", search.SortAsc}, true, ""},
 		{search.SortField{"@vectorDistance(test1)", search.SortAsc}, true, ""},
+		{search.SortField{"@vectorDistance(" + strings.Repeat("a", search.MaxSortFieldLength+1) + ",[1,2])", search.SortAsc}, true, ""},
 	}
 
 	for _, s := range scenarios {

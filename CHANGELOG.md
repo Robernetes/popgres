@@ -5,6 +5,7 @@
 - Fixed the first records query of each database connection failing after a collection field change ("cached plan must not change result type"): the query is retried (outside of a transaction).
 - Fixed a deadlock when the settings are saved while they are being reloaded (eg. after a change made by another node or by the periodic resync): the save never finished and the settings stayed locked until a restart.
 - A node no longer reloads its own settings change a second time on the next cluster resync (the `OnSettingsReload` hooks were called twice).
+- The `@vectorDistance` sort accepts vectors with the size of real embeddings (before, the sort field was limited to 255 characters).
 - `popgres-import` fixes:
     - A repeated import (`-force`) no longer deletes the storage files of the replaced collections. **With S3 they were the original PocketBase files**, because the imported settings use the same bucket.
     - A repeated import with `-dir` replaces the already copied files, instead of failing with "file exists" after the database was imported.
