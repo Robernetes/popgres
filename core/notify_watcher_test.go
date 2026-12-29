@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -445,4 +446,110 @@ func TestNotifyWatcher_ConcurrentSettingsChanges(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A resync during a transaction must not replace the cached collections of the transaction
+// with the committed ones, otherwise eg. a new collection can't be found by the
+// relation fields saved after it (it is common when importing collections).
+func TestNotifyWatcher_ResyncDuringCollectionsTransaction(t *testing.T) {
+	t.Parallel()
+
+	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
+	defer app.ClearBootstrap()
+	if err := app.Bootstrap(); err != nil {
+		t.Fatal(err)
+	}
+
+	resync := func() {
+		for range 3 {
+			app.Cluster().Resync()
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+
+	// a change of the users rule made without the app (eg. by another node)
+	changeRule := func(rule string) {
+		t.Helper()
+		_, err := app.DB().NewQuery("UPDATE {{_collections}} SET [[listRule]] = {:rule} WHERE [[name]] = 'users'").
+			Bind(dbx.Params{"rule": rule}).
+			Execute()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	expectRule := func(rule string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			users, err := app.FindCachedCollectionByNameOrId("users")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if users.ListRule != nil && *users.ListRule == rule {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("Expected the users list rule %q, got %v", rule, users.ListRule)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	save := func(prefix string, result error) func(txApp core.App) error {
+		return func(txApp core.App) error {
+			parent := core.NewBaseCollection(prefix + "_parent")
+			if err := txApp.Save(parent); err != nil {
+				return err
+			}
+
+			changeRule("id = '" + prefix + "'")
+			resync()
+
+			child := core.NewBaseCollection(prefix + "_child")
+			child.Fields.Add(&core.RelationField{Name: "parent", CollectionId: parent.Id})
+			if err := txApp.Save(child); err != nil {
+				return fmt.Errorf("failed to save the child collection: %w", err)
+			}
+
+			return result
+		}
+	}
+
+	expectCached := func(name string, expected bool) {
+		t.Helper()
+		if _, err := app.FindCachedCollectionByNameOrId(name); (err == nil) != expected {
+			t.Fatalf("Expected the %q collection to be cached: %v, got error %v", name, expected, err)
+		}
+	}
+
+	if err := app.RunInTransaction(save("committed", nil)); err != nil {
+		t.Fatal(err)
+	}
+	expectRule("id = 'committed'") // applied without waiting for the next resync
+	expectCached("committed_parent", true)
+	expectCached("committed_child", true)
+
+	testErr := errors.New("test")
+	if err := app.RunInTransaction(save("failed", testErr)); !errors.Is(err, testErr) {
+		t.Fatalf("Expected the test error, got %v", err)
+	}
+	expectRule("id = 'failed'")
+	expectCached("failed_parent", false)
+	expectCached("failed_child", false)
+
+	// the resync works also after a transaction panic
+	func() {
+		defer func() { _ = recover() }()
+		_ = app.RunInTransaction(func(txApp core.App) error {
+			if err := txApp.Save(core.NewBaseCollection("panic_parent")); err != nil {
+				return err
+			}
+			panic("test")
+		})
+	}()
+	changeRule("id = 'panic'")
+	resync()
+	expectRule("id = 'panic'")
+	expectCached("panic_parent", false)
 }

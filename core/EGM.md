@@ -134,6 +134,7 @@ Each type has a struct named after it: `TextField`, `EditorField`, `EmailField`,
 | `backup.go`, `backup_create.go` | `IsBackupActive`, `ActiveBackupName`, automatic backups, `CreateBackup` |
 | `backup_pg.go`, `backup_restore.go` | `pg_dump` and `pg_restore`, `RestoreBackupArchive`, `ErrPgToolsMissing`, `ErrRestoreNotSupported` |
 | `cluster_secret.go`, `cluster_hooks.go` | The secret of the cluster messages, cron claims, cleanup cron |
+| `collections_cache.go` | Keeps the background reloads from replacing the cached collections of a transaction in progress |
 | `notify_watcher.go` | Keeps the cached settings and collections in sync between nodes |
 | `realtime_replication.go` | Selects the realtime source and maintains the publication |
 | `system_alert.go` | Alert emails to the superusers |
@@ -238,6 +239,7 @@ Each type has a struct named after it: `TextField`, `EditorField`, `EmailField`,
 
 ### Cluster and realtime
 
+- The cached collections contain the uncommitted changes of a transaction until it ends. A background reload must use `reloadCommittedCollections`, not `ReloadCachedCollections`.
 - Messages between nodes can be lost. Any new synchronized state needs a topic, a fingerprint and a resync handler in `notify_watcher.go`.
 - A fingerprint is stored before its state is loaded and confirmed after the load. If another load changed it in the meantime, the state is loaded again, so the cache is never left older than its fingerprint.
 - The messages are published in the after success hooks, once the change is committed.

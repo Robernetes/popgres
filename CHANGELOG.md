@@ -5,6 +5,7 @@
 - Fixed the first records query of each database connection failing after a collection field change ("cached plan must not change result type"): the query is retried (outside of a transaction).
 - Fixed a deadlock when the settings are saved while they are being reloaded (eg. after a change made by another node or by the periodic resync): the save never finished and the settings stayed locked until a restart.
 - A node no longer reloads its own settings change a second time on the next cluster resync (the `OnSettingsReload` hooks were called twice).
+- Fixed the import of collections (also with `popgres-import`) or any other transaction that changes several collections failing with "The relation collection doesn't exist" if the cluster state was resynced at the same time (eg. by the periodic resync).
 - The `@vectorDistance` sort accepts vectors with the size of real embeddings (before, the sort field was limited to 255 characters).
 - The restore API (`POST /api/backups/{key}/restore`) returns an error instead of a successful response without restoring anything, and the dashboard shows how to restore the backup with the `popgres restore` command.
 - Fixed the S3 connection test of the dashboard, which always failed.

@@ -160,8 +160,9 @@ type BaseApp struct {
 	subscriptionsBroker *subscriptions.Broker
 	// popgres: the cluster and the main Postgres pool
 	cluster             *cluster.Cluster
-	dataDB              dbx.Builder          // the main data pool (it is not replaced in the transaction app clones)
-	clusterFingerprints *clusterFingerprints // shared with the transaction app clones
+	dataDB              dbx.Builder            // the main data pool (it is not replaced in the transaction app clones)
+	clusterFingerprints *clusterFingerprints   // shared with the transaction app clones
+	collectionsCache    *collectionsCacheState // shared with the transaction app clones
 	logger              *slog.Logger
 	concurrentDB        dbx.Builder
 	nonconcurrentDB     dbx.Builder
@@ -299,6 +300,7 @@ func NewBaseApp(config BaseAppConfig) *BaseApp {
 		subscriptionsBroker: subscriptions.NewBroker(),
 		config:              &config,
 		clusterFingerprints: &clusterFingerprints{},
+		collectionsCache:    &collectionsCacheState{},
 	}
 
 	// popgres: the cluster of the app instances (nodes)

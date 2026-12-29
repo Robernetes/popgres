@@ -54,7 +54,10 @@ func (app *BaseApp) ReloadCachedCollections() error {
 		return err
 	}
 
-	app.Store().Set(StoreKeyCachedCollections, collections)
+	// popgres: the state of a transaction is not replaced by the background reloads
+	app.collectionsCache.change(app.dataTxInfo(), func() {
+		app.Store().Set(StoreKeyCachedCollections, collections)
+	})
 
 	return nil
 }

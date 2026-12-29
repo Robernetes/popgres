@@ -29,10 +29,22 @@ func (app *BaseApp) runInTransaction(db dbx.Builder, fn func(txApp App) error, i
 		return fn(app)
 	case *dbx.DB:
 		var txApp *BaseApp
+
+		// popgres: reload the collections changed by another node during the
+		// transaction (it is deferred because fn could panic)
+		endCollectionsTx := func() {
+			if txApp != nil && app.collectionsCache.endTx(txApp.txInfo) {
+				app.cluster.Resync()
+			}
+		}
+		defer endCollectionsTx()
+
 		txErr := txOrDB.Transactional(func(tx *dbx.Tx) error {
 			txApp = app.createTxApp(tx, isForAuxDB)
 			return fn(txApp)
 		})
+
+		endCollectionsTx()
 
 		// execute all after event calls on transaction complete
 		if txApp != nil && txApp.txInfo != nil {

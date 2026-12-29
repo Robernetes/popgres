@@ -286,7 +286,12 @@ func (app *BaseApp) registerNotifyWatcherHooks() {
 
 			app.Logger().Debug("Reloading the cached app state after a cluster change", slog.String("topic", topic))
 
-			if err := fn(); err != nil {
+			if err := fn(); errors.Is(err, errCollectionsTxInProgress) {
+				if loaded {
+					app.clusterFingerprints.set(topic, "") // retry at the end of the transaction
+				}
+				return
+			} else if err != nil {
 				app.Logger().Warn("Failed to reload the cached app state after a cluster change", slog.String("topic", topic), slog.String("error", err.Error()))
 				if loaded {
 					app.clusterFingerprints.set(topic, "") // retry on the next resync
@@ -311,7 +316,7 @@ func (app *BaseApp) registerNotifyWatcherHooks() {
 	}
 
 	reloadSettings := reload(clusterTopicSettings, app.ReloadSettings)
-	reloadCollections := reload(clusterTopicCollections, app.ReloadCachedCollections)
+	reloadCollections := reload(clusterTopicCollections, app.reloadCommittedCollections)
 
 	app.cluster.Subscribe(clusterTopicSettings, func(msg cluster.Message) {
 		if msg.NodeId != app.cluster.NodeId() {
