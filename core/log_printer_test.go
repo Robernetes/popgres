@@ -77,19 +77,25 @@ func TestBaseAppLoggerLevelDevPrint(t *testing.T) {
 
 			ctx := context.WithValue(context.Background(), logger.BlockKey, true)
 
+			// popgres: only the logs of the test are tracked because the app can write
+			// its own logs in the background (eg. the reload of the cluster state)
+			const testMessage = "test_log_level"
+
 			// track printed logs
 			originalPrintLog := printLog
 			defer func() {
 				printLog = originalPrintLog
 			}()
 			printLog = func(log *logger.Log) {
-				printedLevels = append(printedLevels, int(log.Level))
+				if log.Message == testMessage {
+					printedLevels = append(printedLevels, int(log.Level))
+				}
 			}
 
 			// track persisted logs
 			app.OnModelAfterCreateSuccess("_logs").BindFunc(func(e *ModelEvent) error {
 				l, ok := e.Model.(*Log)
-				if ok {
+				if ok && l.Message == testMessage {
 					persistedLevels = append(persistedLevels, l.Level)
 				}
 				return e.Next()
@@ -97,7 +103,7 @@ func TestBaseAppLoggerLevelDevPrint(t *testing.T) {
 
 			// write and persist logs
 			for _, l := range s.levels {
-				app.Logger().Log(ctx, slog.Level(l), "test")
+				app.Logger().Log(ctx, slog.Level(l), testMessage)
 			}
 			handler, ok := app.Logger().Handler().(*logger.BatchHandler)
 			if !ok {
