@@ -8,10 +8,21 @@
     - The `*.pb.js` files are loaded in the order of their filenames.
     - Stopping or restarting the cron scheduler during a tick could block forever.
     - `security.Decrypt` returns an error instead of panicking if the encrypted text is too short.
+    - The `exceptDomains` and `onlyDomains` options of the `email` fields ignore the letter case of the domain.
+    - `~` and `!~` with a function (eg. `strftime`, `geoDistance`) or with `@request.body.*:each` on the right side returned wrong results or an error.
+    - Router groups: after an `Unbind`, the subgroups created later still had the middleware, and after binding it again the existing subgroups and routes didn't have it. Check it if your app unbinds and rebinds an auth middleware.
+    - The nested fields of a form body that are more than one level deep (eg. `backups.s3.bucket`) or that are defined after another nested field were ignored.
+    - An interrupted upload no longer stores a truncated file or replaces the existing one.
+    - The upload of a file with a name longer than 255 bytes could fail if it has non-ASCII characters.
+    - With the local storage, the list and the delete of more than 1000 files could skip some of them.
+    - The Planning Center OAuth2 login always failed with "the user is not active".
+    - The OAuth2 `id_token` leeway (`PB_ID_TOKEN_LEEWAY`) is used also by the providers that verify the token signature (Apple and OIDC with a `jwksURL`).
+    - The `fields` query param no longer fails with an array that has objects and other values, the values generated from a pattern (`autogeneratePattern`) can reach the max length of their repetitions, and `archive.Extract` supports the current directory.
     - An UI extension without files no longer fails the load of the other ones, and the revert of the init migration deletes also the `_externalAuths` table.
 - The database password is no longer visible in the arguments of `pg_dump` and `pg_restore` if it is set with the `password` query parameter of `DATABASE_URL`.
 - A backup created without a name can't be deleted while it is in progress.
 - Dashboard: the error of a failed cron run is shown, the replication lag and the retained WAL are correct from 2 GB, the errors of the superuser IPs are marked, the address search waits before each request, and the installer no longer offers to restore a backup (it never worked, it shows the `popgres restore` command instead).
+- Dashboard: the CSV export of the SQL console has all the returned rows and not only the visible ones, a multiple files selection doesn't exceed the max files of the field, the errors of the backups S3 options are shown next to their inputs, the change of an OIDC provider host no longer shows a false error, and the records picker can't be submitted before loading the current selection.
 - The new JS migrations reference the types of the default data directory (`popgres_data`).
 
 ## popgres v1.2.0

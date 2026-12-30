@@ -50,8 +50,11 @@ The error messages that include a raw database error (eg. an invalid view query,
 ## PocketBase bugs fixed in popgres
 
 - The `max` option of a `date` field can't be before its `min` option (PocketBase saves the field, but it accepts only an empty date). A PocketBase collection with that configuration can't be imported until it is fixed.
-- The `onlyDomains` and `exceptDomains` options of the `url` fields are compared with the host without its port and case-insensitive. In PocketBase `https://example.com:443` is not matched by the `example.com` domain, so it skips `exceptDomains`.
+- The `onlyDomains` and `exceptDomains` options of the `email` and `url` fields are case-insensitive, and the `url` ones are compared with the host without its port. In PocketBase `https://example.com:443` is not matched by the `example.com` domain, so it skips `exceptDomains`.
 - The `OnCollectionsImportRequest` hooks can change `e.deleteMissing`, and the `OnRecordConfirmPasswordResetRequest` hooks can replace `e.record` (PocketBase ignores both changes).
+- A filter function on the right side of `~` (eg. `title ~ strftime('%Y', created)`) is compared with its result. PocketBase wraps the arguments of the function with `%`, so it returns wrong results. The same applies to `@request.body.*:each`.
+- The nested fields of a `multipart/form-data` or `application/x-www-form-urlencoded` body need all the names of their path (eg. `backups.s3.bucket`). PocketBase uses only the last ones (`s3.bucket`).
+- `Unbind` on a router group applies also to the subgroups that are created later, and the existing subgroups get the middleware back if it is bound again to the group.
 - The `*.pb.js` hook files are loaded in the order of their filenames (in PocketBase the order is random).
 
 ## Filters and sorting
