@@ -6,7 +6,7 @@ The pages that work without a superuser session: login, password reset request, 
 ## Interface
 - `pageSuperuserLogin(route)` at `#/login`: password, OTP, or both when MFA is enabled. The optional `demoEmail` and `demoPassword` query params prefill the form.
 - `pageRequestSuperuserPasswordReset(route)` at `#/request-password-reset`.
-- `pageInstaller(route)` at `#/pbinstall/{token}`: creates the first superuser, or uploads a backup to initialize the app.
+- `pageInstaller(route)` at `#/pbinstall/{token}`: creates the first superuser.
 - `pageConfirmPasswordReset(route)`, `pageConfirmVerification(route)` and `pageConfirmEmailChange(route)` at `#/auth/confirm-password-reset/{token}`, `#/auth/confirm-verification/{token}` and `#/auth/confirm-email-change/{token}`.
 - `pageOAuth2RedirectSuccess(route)` and `pageOAuth2RedirectFailure(route)` at `#/auth/oauth2-redirect-success` and `#/auth/oauth2-redirect-failure`.
 
@@ -17,12 +17,11 @@ The pages that work without a superuser session: login, password reset request, 
 - The installer token is sent only as a header of the installer requests. It is never saved as the session.
 - During login, a 401 response to the password step means that a second factor is required, and its `mfaId` is sent with the OTP.
 - The last OTP id is kept, so a user who asks for a new code too soon (429) can still use the previous one.
-- The backup option of the installer depends on in-place restore, which the popgres server does not support (`ErrRestoreNotSupported` in `core/backup_pg.go`). The page still waits 3 seconds and continues as if it had worked.
+- The installer can't initialize the app from a backup, because the popgres server does not support in-place restore (`ErrRestoreNotSupported` in `core/backup_pg.go`). It only shows the `popgres restore` command.
 
 ## Side Effects
 - `_superusers` SDK calls: `listAuthMethods`, `authWithPassword`, `requestOTP`, `authWithOTP`, `requestPasswordReset` and `create`.
 - Token collection SDK calls: `confirmPasswordReset`, `confirmEmailChange`, `confirmVerification` (sent as soon as the page opens) and `requestVerification`.
-- Installer backup: `app.pb.backups.upload` and then `app.pb.backups.restore`.
 - A successful login saves the session in `localStorage`, through `app.pb`.
 - Writes `app.store.title` and `app.store.errors`, and goes to `#/` after a login.
 - The OAuth2 result pages call `window.close()`.

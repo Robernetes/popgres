@@ -38,7 +38,7 @@ export function cronsList(propsArg = {}) {
             data.isRunning[jobId] = false;
         } catch (err) {
             if (!err.isAbort) {
-                ApiClient.error(err);
+                app.checkApiError(err);
                 data.isRunning[jobId] = false;
             }
         }

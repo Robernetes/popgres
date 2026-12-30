@@ -27,7 +27,7 @@ export function realtimeAccordion() {
     }
 
     function formatBytes(bytes) {
-        bytes = bytes << 0;
+        bytes = Number(bytes) || 0;
         if (bytes < 1024) {
             return bytes + " B";
         }

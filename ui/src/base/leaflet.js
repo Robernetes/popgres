@@ -282,8 +282,8 @@ function initSearch(selectFunc = null) {
                     watchers.push(
                         watch(
                             () => data.searchTerm,
-                            (searchTerm) => {
-                                search(searchTerm);
+                            () => {
+                                search();
                             },
                         ),
                     );

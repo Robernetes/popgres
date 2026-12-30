@@ -11,6 +11,7 @@
     - An UI extension without files no longer fails the load of the other ones, and the revert of the init migration deletes also the `_externalAuths` table.
 - The database password is no longer visible in the arguments of `pg_dump` and `pg_restore` if it is set with the `password` query parameter of `DATABASE_URL`.
 - A backup created without a name can't be deleted while it is in progress.
+- Dashboard: the error of a failed cron run is shown, the replication lag and the retained WAL are correct from 2 GB, the errors of the superuser IPs are marked, the address search waits before each request, and the installer no longer offers to restore a backup (it never worked, it shows the `popgres restore` command instead).
 - The new JS migrations reference the types of the default data directory (`popgres_data`).
 
 ## popgres v1.2.0

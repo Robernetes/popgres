@@ -52,7 +52,7 @@ export function superuserAccordion(pageData) {
                 return t.span({ className: "label" }, "Disabled");
             },
             () => {
-                if (!app.utils.isEmpty(app.store.errors?.batch)) {
+                if (!app.utils.isEmpty(app.store.errors?.superuserIPs)) {
                     return t.i({
                         className: "ri-error-warning-fill txt-danger",
                         ariaDescription: app.attrs.tooltip("Has errors", "left"),

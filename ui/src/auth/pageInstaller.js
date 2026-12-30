@@ -19,14 +19,10 @@ export function pageInstaller(route) {
         showPassword: false,
         showPasswordConfirm: false,
         isSubmitting: false,
-        isUploading: false,
-        get isBusy() {
-            return data.isSubmitting || data.isUploading;
-        },
     });
 
     async function submit() {
-        if (data.isBusy) {
+        if (data.isSubmitting) {
             return;
         }
 
@@ -52,69 +48,6 @@ export function pageInstaller(route) {
         }
 
         data.isSubmitting = false;
-    }
-
-    const fileInputId = "backupFileInput";
-
-    function resetSelectedBackupFile() {
-        const input = document.getElementById(fileInputId);
-        if (input) {
-            input.value = "";
-        }
-    }
-
-    function uploadBackupConfirm(file) {
-        if (!file) {
-            return;
-        }
-
-        app.modals.confirm(
-            t.h6(
-                null,
-                `Note that we don't perform validations for the uploaded backup files. Proceed with caution and only if you trust the file source.\n\n`
-                    + `Do you really want to upload and initialize "${file.name}"?`,
-            ),
-            () => {
-                uploadBackup(file);
-            },
-            () => {
-                resetSelectedBackupFile();
-            },
-        );
-    }
-
-    async function uploadBackup(file) {
-        if (!file || data.isBusy) {
-            return;
-        }
-
-        data.isUploading = true;
-
-        try {
-            await app.pb.backups.upload(
-                { file: file },
-                {
-                    headers: { Authorization: token },
-                },
-            );
-
-            await app.pb.backups.restore(file.name, {
-                headers: { Authorization: token },
-            });
-
-            app.toasts.info("Please wait while extracting the uploaded archive!");
-
-            // optimistic restore completion
-            await new Promise((r) => setTimeout(r, 3000));
-
-            window.location.href = "#/";
-        } catch (err) {
-            app.checkApiError(err);
-        }
-
-        resetSelectedBackupFile();
-
-        data.isUploading = false;
     }
 
     return t.div(
@@ -149,7 +82,7 @@ export function pageInstaller(route) {
                         required: true,
                         autofocus: true,
                         autocomplete: "off",
-                        disabled: () => data.isBusy,
+                        disabled: () => data.isSubmitting,
                         value: () => data.email,
                         oninput: (e) => (data.email = e.target.value),
                     }),
@@ -167,7 +100,7 @@ export function pageInstaller(route) {
                             name: "password",
                             min: 10,
                             required: true,
-                            disabled: () => data.isBusy,
+                            disabled: () => data.isSubmitting,
                             type: () => (data.showPassword ? "text" : "password"),
                             value: () => data.password,
                             oninput: (e) => (data.password = e.target.value),
@@ -205,7 +138,7 @@ export function pageInstaller(route) {
                             id: "superuser_password_confirm",
                             name: "passwordConfirm",
                             required: true,
-                            disabled: () => data.isBusy,
+                            disabled: () => data.isSubmitting,
                             type: () => (data.showPasswordConfirm ? "text" : "password"),
                             value: () => data.passwordConfirm,
                             oninput: (e) => (data.passwordConfirm = e.target.value),
@@ -236,7 +169,7 @@ export function pageInstaller(route) {
                 t.button(
                     {
                         className: () => `btn lg next block ${data.isSubmitting ? "loading" : ""}`,
-                        disabled: () => data.isBusy,
+                        disabled: () => data.isSubmitting,
                     },
                     t.span({ className: "txt" }, "Create superuser and login"),
                     t.i({ className: "ri-arrow-right-line", ariaHidden: true }),
@@ -244,25 +177,11 @@ export function pageInstaller(route) {
             ),
         ),
         t.hr(),
-        t.label(
-            {
-                htmlFor: fileInputId,
-                className: () =>
-                    `btn secondary transparent lg block ${data.isBusy ? "disabled" : ""} ${
-                        data.isUploading ? "loading" : ""
-                    }`,
-            },
-            t.i({ className: "ri-upload-cloud-line", ariaHidden: true }),
-            t.span({ className: "txt" }, "Or initialize from backup"),
+        // popgres: a backup can be restored only from the command line
+        t.p(
+            { className: "txt-center txt-hint" },
+            "Or stop the app and initialize it from a backup with ",
+            t.code(null, "popgres restore <backup> --yes"),
         ),
-        t.input({
-            id: fileInputId,
-            type: "file",
-            className: "hidden",
-            accept: ".zip",
-            onchange: (e) => {
-                uploadBackupConfirm(e.target?.files?.[0]);
-            },
-        }),
     );
 }
