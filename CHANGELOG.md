@@ -1,4 +1,4 @@
-## popgres v1.3.0 (unreleased)
+## popgres v1.3.0
 
 - Fixed several bugs inherited from PocketBase (the ones that change the behaviour of the API or of the hooks are listed in [COMPATIBILITY.md](docs/COMPATIBILITY.md#pocketbase-bugs-fixed-in-popgres)):
     - The `deleteMissing` option of a collections import can be changed by the `OnCollectionsImportRequest` hooks. Before, the change was ignored and the missing collections were deleted.
