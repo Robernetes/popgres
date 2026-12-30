@@ -24,7 +24,7 @@ func TestAutomigrateCollectionCreate(t *testing.T) {
 		{
 			migratecmd.TemplateLangJS,
 			`
-/// <reference path="../pb_data/types.d.ts" />
+/// <reference path="../popgres_data/types.d.ts" />
 migrate((app) => {
   const collection = new Collection({
     "authAlert": {
@@ -473,7 +473,7 @@ func TestAutomigrateCollectionDelete(t *testing.T) {
 		{
 			migratecmd.TemplateLangJS,
 			`
-/// <reference path="../pb_data/types.d.ts" />
+/// <reference path="../popgres_data/types.d.ts" />
 migrate((app) => {
   const collection = app.findCollectionByNameOrId("@TEST_RANDOM");
 
@@ -917,7 +917,7 @@ func TestAutomigrateCollectionUpdate(t *testing.T) {
 		{
 			migratecmd.TemplateLangJS,
 			`
-/// <reference path="../pb_data/types.d.ts" />
+/// <reference path="../popgres_data/types.d.ts" />
 migrate((app) => {
   const collection = app.findCollectionByNameOrId("@TEST_RANDOM")
 

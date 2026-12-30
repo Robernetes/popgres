@@ -47,6 +47,13 @@ The json field values are stored as `jsonb`. Postgres doesn't keep the original 
 
 The error messages that include a raw database error (eg. an invalid view query, an invalid index or a failed SQL console query) contain the Postgres error instead of the SQLite one, for example `ERROR: syntax error at or near "CREATE" (SQLSTATE 42601)` instead of `SQL logic error: near "CREATE": syntax error (1)`.
 
+## PocketBase bugs fixed in popgres
+
+- The `max` option of a `date` field can't be before its `min` option (PocketBase saves the field, but it accepts only an empty date). A PocketBase collection with that configuration can't be imported until it is fixed.
+- The `onlyDomains` and `exceptDomains` options of the `url` fields are compared with the host without its port and case-insensitive. In PocketBase `https://example.com:443` is not matched by the `example.com` domain, so it skips `exceptDomains`.
+- The `OnCollectionsImportRequest` hooks can change `e.deleteMissing`, and the `OnRecordConfirmPasswordResetRequest` hooks can replace `e.record` (PocketBase ignores both changes).
+- The `*.pb.js` hook files are loaded in the order of their filenames (in PocketBase the order is random).
+
 ## Filters and sorting
 
 The filter syntax is the same. The differences come from the stricter Postgres type system:

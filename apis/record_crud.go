@@ -225,7 +225,7 @@ func recordView(e *core.RequestEvent) error {
 		record, fetchErr = e.App.FindRecordById(collection, recordId, ruleFunc)
 	}
 	if fetchErr != nil || record == nil {
-		return firstApiError(err, e.NotFoundError("", fetchErr))
+		return firstApiError(fetchErr, e.NotFoundError("", fetchErr))
 	}
 
 	event := new(core.RecordRequestEvent)

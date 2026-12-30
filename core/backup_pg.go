@@ -81,6 +81,14 @@ func pgToolConnection(dsn string) (string, string, error) {
 			u.User = url.User(u.User.Username())
 		}
 
+		// the password could be also a query param (it has priority over the user one)
+		if query := u.Query(); query.Has("password") {
+			password = query.Get("password")
+			query.Del("password")
+			// note: libpq doesn't decode "+" as space
+			u.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
+		}
+
 		return u.String(), password, nil
 	}
 

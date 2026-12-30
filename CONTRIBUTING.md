@@ -114,7 +114,7 @@ make lint                          # golangci-lint, same config as the CI
 
 ## Dashboard UI
 
-The dashboard is a Svelte + Vite app in `ui/`, embedded in the binary from `ui/dist`:
+The dashboard is a plain JavaScript app (Shablon + Vite) in `ui/`, embedded in the binary from `ui/dist`:
 
 ```sh
 npm --prefix ui ci

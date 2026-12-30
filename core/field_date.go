@@ -165,16 +165,11 @@ func (f *DateField) checkRange(min types.DateTime, max types.DateTime) validatio
 			return nil // nothing to check
 		}
 
-		dr := validation.Date(types.DefaultDateLayout)
-
-		if !min.IsZero() {
-			dr.Min(min.Time())
+		// popgres: the PocketBase check has no effect (its validation rule is not changed in place)
+		if (!min.IsZero() && v.Time().Before(min.Time())) || (!max.IsZero() && v.Time().After(max.Time())) {
+			return validation.ErrDateOutOfRange
 		}
 
-		if !max.IsZero() {
-			dr.Max(max.Time())
-		}
-
-		return dr.Validate(v.String())
+		return nil
 	}
 }

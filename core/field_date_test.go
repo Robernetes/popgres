@@ -202,7 +202,7 @@ func TestDateFieldValidateSettings(t *testing.T) {
 					Max:  max,
 				}
 			},
-			[]string{},
+			[]string{"max"}, // popgres: PocketBase doesn't report it
 		},
 		{
 			"Min < Max",

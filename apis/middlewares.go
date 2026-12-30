@@ -119,6 +119,11 @@ func RequireSuperuserAuth() *hook.Handler[*core.RequestEvent] {
 // for the auth record token expects to have the same id as the path
 // parameter ownerIdPathParam (default to "id" if empty).
 func RequireSuperuserOrOwnerAuth(ownerIdPathParam string) *hook.Handler[*core.RequestEvent] {
+	// popgres: outside of the handler (it is shared by the concurrent requests)
+	if ownerIdPathParam == "" {
+		ownerIdPathParam = "id"
+	}
+
 	return &hook.Handler[*core.RequestEvent]{
 		Id: DefaultRequireSuperuserOrOwnerAuthMiddlewareId,
 		Func: func(e *core.RequestEvent) error {
@@ -130,9 +135,6 @@ func RequireSuperuserOrOwnerAuth(ownerIdPathParam string) *hook.Handler[*core.Re
 				return e.Next()
 			}
 
-			if ownerIdPathParam == "" {
-				ownerIdPathParam = "id"
-			}
 			ownerId := e.Request.PathValue(ownerIdPathParam)
 
 			// note: it is considered "safe" to compare only the record id
@@ -150,15 +152,16 @@ func RequireSuperuserOrOwnerAuth(ownerIdPathParam string) *hook.Handler[*core.Re
 // a valid record Authorization header and the auth record's collection to
 // match the one from the route path parameter (default to "collection" if collectionParam is empty).
 func RequireSameCollectionContextAuth(collectionPathParam string) *hook.Handler[*core.RequestEvent] {
+	// popgres: outside of the handler (it is shared by the concurrent requests)
+	if collectionPathParam == "" {
+		collectionPathParam = "collection"
+	}
+
 	return &hook.Handler[*core.RequestEvent]{
 		Id: DefaultRequireSameCollectionContextAuthMiddlewareId,
 		Func: func(e *core.RequestEvent) error {
 			if e.Auth == nil {
 				return e.UnauthorizedError("The request requires valid record authorization token.", nil)
-			}
-
-			if collectionPathParam == "" {
-				collectionPathParam = "collection"
 			}
 
 			collection, _ := e.App.FindCachedCollectionByNameOrId(e.Request.PathValue(collectionPathParam))

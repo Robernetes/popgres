@@ -23,7 +23,7 @@ Package `jsvm` runs JavaScript in the app with the `goja` runtime. It loads the 
 - In hook, route and middleware handlers `$app` is the app of the event (for example, the transaction app) and is reset after the call. Cron handlers use the registered app.
 - Handlers must be synchronous: a returned Promise is only logged as a warning, and its error is returned if it already has one.
 - `Register` runs the migration and hook files immediately, before the app is bootstrapped. The migrations run later, and `core.AppMigrations` sorts them by file name.
-- The hook files are loaded by iterating a Go map, so their order is not guaranteed.
+- The hook and migration files are loaded in the order of their filenames.
 - A hook file that fails to load panics, or only prints the error if `HooksWatch` is enabled. A migration file that fails to load makes `Register` return an error.
 - `HooksWatch` is turned off, with a warning, in cluster mode. On Windows it only prints a message instead of restarting the app.
 - There are no JS constructors for the `vector` and `search` fields. Create them with `new Field({type: "vector"})` or `new Field({type: "search"})`.

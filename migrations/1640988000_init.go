@@ -90,6 +90,7 @@ func init() {
 			core.CollectionNameSuperusers,
 			core.CollectionNameMFAs,
 			core.CollectionNameOTPs,
+			core.CollectionNameExternalAuths, // popgres: missing in PocketBase
 			core.CollectionNameAuthOrigins,
 			"_params",
 			"_collections",

@@ -20,7 +20,7 @@ const (
 	// note: this usually should be configurable similar to the jsvm plugin,
 	// but for simplicity is static as users can easily change the
 	// reference path if they use custom dirs structure
-	jsTypesDirective = `/// <reference path="../pb_data/types.d.ts" />` + "\n"
+	jsTypesDirective = `/// <reference path="../popgres_data/types.d.ts" />` + "\n"
 )
 
 var ErrEmptyTemplate = errors.New("empty template")

@@ -46,3 +46,20 @@ func TestMigrationsList(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrationsListCopyReapplyCondition(t *testing.T) {
+	l1 := core.MigrationsList{}
+	l1.Add(&core.Migration{
+		File: "1_test.go",
+		ReapplyCondition: func(txApp core.App, runner *core.MigrationsRunner, fileName string) (bool, error) {
+			return true, nil
+		},
+	})
+
+	l2 := core.MigrationsList{}
+	l2.Copy(l1)
+
+	if l2.Item(0).ReapplyCondition == nil {
+		t.Fatal("Expected the ReapplyCondition to be copied")
+	}
+}

@@ -165,6 +165,56 @@ func TestURLFieldValidateValue(t *testing.T) {
 			},
 			false,
 		},
+		{
+			"onlyDomains with port",
+			&core.URLField{Name: "test", OnlyDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "https://example.com:8080/test")
+				return record
+			},
+			false,
+		},
+		{
+			"onlyDomains with different letter case",
+			&core.URLField{Name: "test", OnlyDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "https://Example.COM")
+				return record
+			},
+			false,
+		},
+		{
+			"onlyDomains with subdomain",
+			&core.URLField{Name: "test", OnlyDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "https://example.com.test.org:8080")
+				return record
+			},
+			true,
+		},
+		{
+			"exceptDomains with port",
+			&core.URLField{Name: "test", ExceptDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "https://example.com:8080/test")
+				return record
+			},
+			true,
+		},
+		{
+			"exceptDomains with different letter case",
+			&core.URLField{Name: "test", ExceptDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "https://Example.COM")
+				return record
+			},
+			true,
+		},
 	}
 
 	for _, s := range scenarios {

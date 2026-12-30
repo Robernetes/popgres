@@ -31,7 +31,9 @@ func (l *MigrationsList) Items() []*Migration {
 // Copy copies all provided list migrations into the current one.
 func (l *MigrationsList) Copy(list MigrationsList) {
 	for _, item := range list.Items() {
-		l.Register(item.Up, item.Down, item.File)
+		// popgres: copy all fields (PocketBase omits the ReapplyCondition)
+		clone := *item
+		l.Add(&clone)
 	}
 }
 

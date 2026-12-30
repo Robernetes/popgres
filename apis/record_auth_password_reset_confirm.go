@@ -37,23 +37,24 @@ func recordConfirmPasswordReset(e *core.RequestEvent) error {
 	event.Record = authRecord
 
 	return e.App.OnRecordConfirmPasswordResetRequest().Trigger(event, func(e *core.RecordConfirmPasswordResetRequestEvent) error {
-		authRecord.SetPassword(form.Password)
+		// popgres: e.Record could be replaced by the hooks
+		e.Record.SetPassword(form.Password)
 
-		if !authRecord.Verified() {
+		if !e.Record.Verified() {
 			payload, err := security.ParseUnverifiedJWT(form.Token)
-			if err == nil && authRecord.Email() == cast.ToString(payload[core.TokenClaimEmail]) {
+			if err == nil && e.Record.Email() == cast.ToString(payload[core.TokenClaimEmail]) {
 				// mark as verified if the email hasn't changed
-				authRecord.SetVerified(true)
+				e.Record.SetVerified(true)
 			}
 		}
 
-		err = e.App.Save(authRecord)
+		err = e.App.Save(e.Record)
 		if err != nil {
 			return firstApiError(err, e.BadRequestError("Failed to set new password.", err))
 		}
 
 		// popgres: the resend timeout is shared by all app instances (nodes)
-		if err := e.App.Cluster().KV().Delete(getPasswordResetResendKey(authRecord)); err != nil {
+		if err := e.App.Cluster().KV().Delete(getPasswordResetResendKey(e.Record)); err != nil {
 			e.App.Logger().Warn("Failed to remove the password reset resend timeout", "error", err)
 		}
 

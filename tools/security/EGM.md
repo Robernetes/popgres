@@ -12,7 +12,7 @@ Hashing, encryption, JWT and random text helpers.
 ## Invariants
 - Use `Equal` to compare hashes or secrets: it takes constant time.
 - `Encrypt` uses AES-GCM with a random nonce stored before the data, all in base64. The key must have 32 characters for AES-256. Keys of 16 and 24 are accepted too, and give a weaker cipher.
-- `Decrypt` expects a value made by `Encrypt`. A base64 value shorter than the 12 byte nonce panics.
+- `Decrypt` expects a value made by `Encrypt`, and returns an error for any other value.
 - `ParseJWT` accepts only `HS256`. `ParseUnverifiedJWT` does not check the signature, only the `exp`, `iat` and `nbf` claims: never trust its result for access control.
 - In `NewJWT` an `exp` value in the payload wins over the `duration` argument.
 - `Random*` functions use `crypto/rand`. `Pseudorandom*` functions do not, so they must not be used for secrets.

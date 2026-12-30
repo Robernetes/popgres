@@ -17,10 +17,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -196,7 +198,9 @@ func (p *plugin) registerMigrations() error {
 	registry := new(require.Registry) // this can be shared by multiple runtimes
 	templateRegistry := template.NewRegistry()
 
-	for file, content := range files {
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		content := files[file]
+
 		vm := goja.New()
 
 		registry.Enable(vm)
@@ -352,7 +356,10 @@ func (p *plugin) registerHooks() error {
 	cronBinds(p.app, loader, executors)
 	routerBinds(p.app, loader, executors)
 
-	for file, content := range files {
+	// popgres: in the order of the filenames (the iteration order of a map is random)
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		content := files[file]
+
 		func() {
 			defer func() {
 				if err := recover(); err != nil {

@@ -173,5 +173,8 @@ func createTestExtensions() []core.UIExtension {
 				},
 			},
 		},
+		{
+			Name: "ext4_without_files",
+		},
 	}
 }

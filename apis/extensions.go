@@ -71,6 +71,11 @@ func bindUIExtensions(app core.App) {
 }
 
 func copyExtensionMainjs(buf *bytes.Buffer, ext core.UIExtension) error {
+	// popgres: the extensions without files are ignored (the same as their static route)
+	if ext.FS == nil {
+		return nil // nothing to copy
+	}
+
 	f, err := ext.FS.Open("main.js")
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

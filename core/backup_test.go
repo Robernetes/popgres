@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Robernetes/popgres/core"
 	"github.com/Robernetes/popgres/tests"
@@ -224,5 +225,34 @@ func TestCreateBackupClusterLock(t *testing.T) {
 
 	if name := core.ActiveBackupName(app2); name != "" {
 		t.Fatalf("Expected no active backup name, got %q", name)
+	}
+}
+
+func TestActiveBackupGeneratedName(t *testing.T) {
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.CreateBackup(context.Background(), "")
+	}()
+
+	var name string
+	for {
+		if v := core.ActiveBackupName(app); v != "" {
+			name = v
+		}
+
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(name, "pb_backup_") {
+				t.Fatalf("Expected the generated name of the active backup, got %q", name)
+			}
+			return
+		case <-time.After(time.Millisecond):
+		}
 	}
 }

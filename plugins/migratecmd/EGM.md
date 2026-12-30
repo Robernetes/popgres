@@ -26,7 +26,7 @@ Package `migratecmd` adds the `migrate` command to an app and, optionally, write
 - The OAuth2 providers and the `created` and `updated` dates are never written to a migration.
 - Diffs match the fields by id. Changes only in the order of the fields are ignored.
 - Snapshots are imported with `deleteMissing=false`, and their down migration does nothing.
-- The JS files start with a fixed reference to `../pb_data/types.d.ts` (`jsTypesDirective`). It only affects the editor autocompletion, and it does not match the default popgres data directory (`popgres_data`).
+- The JS files start with a fixed reference to `../popgres_data/types.d.ts` (`jsTypesDirective`), the default data directory. It only affects the editor autocompletion.
 - File names are `<unix seconds>_<name>.<lang>`. A collection name that ends in `test` gets a final `_`, so that the file is not a `_test` file.
 
 ## Side Effects

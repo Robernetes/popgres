@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/Robernetes/popgres/core/validators"
 	validation "github.com/pocketbase/ozzo-validation/v4"
@@ -140,15 +141,25 @@ func (f *URLField) ValidateValue(ctx context.Context, app App, record *Record) e
 	}
 
 	// extract host/domain
-	u, _ := url.Parse(val)
+	//
+	// popgres: without the port and case insensitive, otherwise eg. the
+	// ExceptDomains check could be skipped with "https://example.com:443"
+	u, err := url.Parse(val)
+	if err != nil {
+		return validation.NewError("validation_invalid_url", "Must be a valid url")
+	}
+	host := u.Hostname()
+	isHost := func(domain string) bool {
+		return strings.EqualFold(domain, host)
+	}
 
 	// only domains check
-	if len(f.OnlyDomains) > 0 && !slices.Contains(f.OnlyDomains, u.Host) {
+	if len(f.OnlyDomains) > 0 && !slices.ContainsFunc(f.OnlyDomains, isHost) {
 		return validation.NewError("validation_url_domain_not_allowed", "Url domain is not allowed")
 	}
 
 	// except domains check
-	if len(f.ExceptDomains) > 0 && slices.Contains(f.ExceptDomains, u.Host) {
+	if len(f.ExceptDomains) > 0 && slices.ContainsFunc(f.ExceptDomains, isHost) {
 		return validation.NewError("validation_url_domain_not_allowed", "Url domain is not allowed")
 	}
 

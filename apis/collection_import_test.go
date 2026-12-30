@@ -317,6 +317,27 @@ func TestCollectionsImport(t *testing.T) {
 			},
 		},
 		{
+			Name:   "deleteMissing changed by a hook",
+			Method: http.MethodPut,
+			URL:    "/api/collections/import",
+			Body:   strings.NewReader(`{"deleteMissing": true, "collections":[{"name": "test123"}]}`),
+			Headers: map[string]string{
+				"Authorization": "eyJhbGciOiJIUzI1NiJ9.eyJpZCI6InN5d2JoZWNuaDQ2cmhtMCIsInR5cGUiOiJhdXRoIiwiY29sbGVjdGlvbklkIjoicGJjXzMxNDI2MzU4MjMiLCJleHAiOjI1MjQ2MDQ0NjEsInJlZnJlc2hhYmxlIjp0cnVlfQ.UXgO3j-0BumcugrFjbd7j0M4MQvbrLggLlcu_YNGjoY",
+			},
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+				app.OnCollectionsImportRequest().BindFunc(func(e *core.CollectionsImportRequestEvent) error {
+					e.DeleteMissing = false
+					return e.Next()
+				})
+			},
+			ExpectedStatus: 204,
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+				if _, err := app.FindCollectionByNameOrId("demo1"); err != nil {
+					t.Fatalf("Expected the missing collections to be kept, got %v", err)
+				}
+			},
+		},
+		{
 			Name:   "OnCollectionsImportRequest tx body write check",
 			Method: http.MethodPut,
 			URL:    "/api/collections/import",

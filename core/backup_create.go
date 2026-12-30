@@ -80,12 +80,16 @@ func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
 	}
 	defer unlock()
 
-	app.Store().Set(StoreKeyActiveBackup, name)
-	defer app.Store().Remove(StoreKeyActiveBackup)
+	setActiveBackup := func(name string) {
+		app.Store().Set(StoreKeyActiveBackup, name)
 
-	if err := app.Cluster().KV().Set(kvKeyActiveBackup, name, kvActiveBackupTTL); err != nil {
-		app.Logger().Warn("Failed to store the active backup name", slog.String("error", err.Error()))
+		if err := app.Cluster().KV().Set(kvKeyActiveBackup, name, kvActiveBackupTTL); err != nil {
+			app.Logger().Warn("Failed to store the active backup name", slog.String("error", err.Error()))
+		}
 	}
+
+	setActiveBackup(name)
+	defer app.Store().Remove(StoreKeyActiveBackup)
 	defer func() {
 		if err := app.Cluster().KV().Delete(kvKeyActiveBackup); err != nil {
 			app.Logger().Warn("Failed to remove the active backup name", slog.String("error", err.Error()))
@@ -110,6 +114,11 @@ func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
 	return app.OnBackupCreate().Trigger(event, func(e *BackupEvent) error {
 		if e.Name == "" {
 			e.Name = generateBackupName(e.App, "pb_backup_")
+		}
+
+		// popgres: the name was generated or changed by a hook
+		if e.Name != name {
+			setActiveBackup(e.Name)
 		}
 
 		app.Logger().Debug("[" + e.Name + "] zip archive started")

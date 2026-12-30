@@ -56,6 +56,9 @@ func TestDecrypt(t *testing.T) {
 		{"123", "test", true, ""}, // key must be valid 32 char aes string
 		{"8kcEqilvvYKYcfnSr0aSC54gmnQCsB02SaB8ATlnA==", "abcdabcdabcdabcdabcdabcdabcdabcd", true, ""}, // illegal base64 encoded cipherText
 		{"8kcEqilvv+YKYcfnSr0aSC54gmnQCsB02SaB8ATlnA==", "abcdabcdabcdabcdabcdabcdabcdabcd", false, "123"},
+		{"", "abcdabcdabcdabcdabcdabcdabcdabcd", true, ""},                 // empty
+		{"MTIz", "abcdabcdabcdabcdabcdabcdabcdabcd", true, ""},             // shorter than the nonce
+		{"8kcEqilvv+YKYcfn", "abcdabcdabcdabcdabcdabcdabcdabcd", true, ""}, // only the nonce
 	}
 
 	for i, s := range scenarios {

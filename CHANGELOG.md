@@ -1,3 +1,18 @@
+## popgres v1.3.0 (unreleased)
+
+- Fixed several bugs inherited from PocketBase (the ones that change the behaviour of the API or of the hooks are listed in [COMPATIBILITY.md](docs/COMPATIBILITY.md#pocketbase-bugs-fixed-in-popgres)):
+    - The `deleteMissing` option of a collections import can be changed by the `OnCollectionsImportRequest` hooks. Before, the change was ignored and the missing collections were deleted.
+    - The `exceptDomains` and `onlyDomains` options of the `url` fields ignore the port and the letter case of the host. Before, a port was enough to skip `exceptDomains`.
+    - The `max` option of a `date` field can't be before its `min` option. A collection saved with that configuration must be fixed before saving or importing it again.
+    - The record replaced by a `OnRecordConfirmPasswordResetRequest` hook is the one that is saved.
+    - The `*.pb.js` files are loaded in the order of their filenames.
+    - Stopping or restarting the cron scheduler during a tick could block forever.
+    - `security.Decrypt` returns an error instead of panicking if the encrypted text is too short.
+    - An UI extension without files no longer fails the load of the other ones, and the revert of the init migration deletes also the `_externalAuths` table.
+- The database password is no longer visible in the arguments of `pg_dump` and `pg_restore` if it is set with the `password` query parameter of `DATABASE_URL`.
+- A backup created without a name can't be deleted while it is in progress.
+- The new JS migrations reference the types of the default data directory (`popgres_data`).
+
 ## popgres v1.2.0
 
 - New `search` field type for the full text search of the text fields of a collection (a generated `tsvector` column with a GIN index, always in sync also for the SQL changes), with the word stemming of a Postgres text search language. Filter with `field ~ 'words'` (web search syntax: phrases, `or` and `-word`) and sort by relevance with `-@textRank(field, 'words')`. See [SEARCH.md](docs/SEARCH.md).
