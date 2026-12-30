@@ -1,3 +1,12 @@
+## popgres v1.4.0 (unreleased)
+
+- **Security:** the OAuth2 emails of Twitch, Notion, Gitee and of the multi-tenant Microsoft apps were used without checking that they are verified (also in PocketBase). A user of these providers with an unverified email could sign in as the existing record with the same email. The already linked OAuth2 accounts are not affected by the change, but the new users without a verified email can't sign-up if the `email` field is required (the default) and the app doesn't submit one:
+    - Twitch: the email is loaded from the `id_token` (the auth URL has the new `openid` scope and `claims` parameter). If your app replaces the scopes, add `openid`.
+    - Notion: the `email_verified` property is required.
+    - Gitee: only the confirmed emails are used, so the `emails` permission is required.
+    - Microsoft with a multi-tenant token URL (`common` or `organizations`) and the default "Extract email from" option: the `mail` field is replaced by the `verified_primary_email` or `email` + `xms_edov` claims of the `id_token`. **Add one of these optional claims to your Azure app**, otherwise the new users will have no email. The single-tenant apps are not affected.
+- The Microsoft `verified_primary_email` claim is supported also as a list. Before, the email was empty.
+
 ## popgres v1.3.0
 
 - Fixed several bugs inherited from PocketBase (the ones that change the behaviour of the API or of the hooks are listed in [COMPATIBILITY.md](docs/COMPATIBILITY.md#pocketbase-bugs-fixed-in-popgres)):

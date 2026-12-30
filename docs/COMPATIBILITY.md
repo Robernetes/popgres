@@ -55,6 +55,7 @@ The error messages that include a raw database error (eg. an invalid view query,
 - A filter function on the right side of `~` (eg. `title ~ strftime('%Y', created)`) is compared with its result. PocketBase wraps the arguments of the function with `%`, so it returns wrong results. The same applies to `@request.body.*:each`.
 - The nested fields of a `multipart/form-data` or `application/x-www-form-urlencoded` body need all the names of their path (eg. `backups.s3.bucket`). PocketBase uses only the last ones (`s3.bucket`).
 - `Unbind` on a router group applies also to the subgroups that are created later, and the existing subgroups get the middleware back if it is bound again to the group.
+- The OAuth2 users of Twitch, Notion, Gitee and of the multi-tenant Microsoft apps (a token URL with `common` or `organizations`) have an email only if the provider reports it as verified. PocketBase uses it without a check, so it links the OAuth2 account with the existing record that has the same email. For the multi-tenant Microsoft apps add the `xms_edov` or `verified_primary_email` optional claim to the `id_token` in Azure.
 - The `*.pb.js` hook files are loaded in the order of their filenames (in PocketBase the order is random).
 
 ## Filters and sorting
