@@ -21,9 +21,6 @@ func Extract(src, dest string) error {
 	}
 	defer zr.Close()
 
-	// normalize dest path to check later for Zip Slip
-	dest = filepath.Clean(dest) + string(os.PathSeparator)
-
 	for _, f := range zr.File {
 		err := extractFile(f, dest)
 		if err != nil {
@@ -40,7 +37,11 @@ func extractFile(zipFile *zip.File, basePath string) error {
 	path := filepath.Join(basePath, zipFile.Name)
 
 	// check for Zip Slip
-	if !strings.HasPrefix(path, basePath) {
+	//
+	// popgres: with a relative path, because the joined path
+	// doesn't have the "./" prefix when the base path is "."
+	rel, err := filepath.Rel(basePath, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return fmt.Errorf("invalid file path: %s", path)
 	}
 

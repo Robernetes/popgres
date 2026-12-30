@@ -17,7 +17,7 @@ Hashing, encryption, JWT and random text helpers.
 - In `NewJWT` an `exp` value in the payload wins over the `duration` argument.
 - `Random*` functions use `crypto/rand`. `Pseudorandom*` functions do not, so they must not be used for secrets.
 - An alphabet must not be empty and must have only one byte characters.
-- `RandomStringByRegex` limits `*` and `+` and returns an error for anchors such as `^` and `$`. The upper limit of a repetition is never reached, so `a?` always gives an empty text.
+- `RandomStringByRegex` limits `*` and `+` and returns an error for anchors such as `^` and `$`.
 
 ## Side Effects
 - None, apart from reading the random source of the system.

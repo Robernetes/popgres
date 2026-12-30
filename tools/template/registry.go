@@ -1,5 +1,5 @@
 // Package template is a thin wrapper around the standard html/template
-// and text/template packages that implements a convenient registry to
+// package that implements a convenient registry to
 // load and cache templates on the fly concurrently.
 //
 // It was created to assist the JSVM plugin HTML rendering, but could be used in other Go code.

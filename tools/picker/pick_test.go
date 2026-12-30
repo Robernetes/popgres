@@ -308,3 +308,27 @@ func TestPickFields(t *testing.T) {
 		})
 	}
 }
+
+func TestPickMixedArray(t *testing.T) {
+	data := map[string]any{"items": []any{
+		map[string]any{"a": 1, "b": 2},
+		"test",
+		nil,
+		map[string]any{"a": 3, "b": 4},
+	}}
+
+	result, err := picker.Pick(data, "items.a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := json.Marshal(result, json.Deterministic(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expected := `{"items":[{"a":1},"test",null,{"a":3}]}`
+	if string(raw) != expected {
+		t.Fatalf("Expected\n%s\ngot\n%s", expected, raw)
+	}
+}

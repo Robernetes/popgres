@@ -73,3 +73,37 @@ func TestRandomStringByRegex(t *testing.T) {
 		})
 	}
 }
+
+func TestRandomStringByRegexRepeatLimits(t *testing.T) {
+	scenarios := []struct {
+		pattern string
+		min     int
+		max     int
+	}{
+		{`a?`, 0, 1},
+		{`a{2,3}`, 2, 3},
+		{`a{4}`, 4, 4},
+		{`a+`, 1, 6},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.pattern, func(t *testing.T) {
+			lengths := map[int]struct{}{}
+
+			for range 1000 {
+				str, err := security.RandomStringByRegex(s.pattern)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(str) < s.min || len(str) > s.max {
+					t.Fatalf("Expected length between %d and %d, got %q", s.min, s.max, str)
+				}
+				lengths[len(str)] = struct{}{}
+			}
+
+			if total := s.max - s.min + 1; len(lengths) != total {
+				t.Fatalf("Expected %d different lengths, got %v", total, lengths)
+			}
+		})
+	}
+}

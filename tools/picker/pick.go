@@ -133,7 +133,13 @@ func pickParsedFields(data any, fields map[string]Modifier) error {
 		}
 
 		for _, item := range v {
-			if err := pickMapFields(item.(map[string]any), fields); err != nil {
+			// popgres: skip the non-map items instead of panicking
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+
+			if err := pickMapFields(m, fields); err != nil {
 				return err
 			}
 		}

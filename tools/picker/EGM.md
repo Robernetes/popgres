@@ -14,7 +14,7 @@ Keeps only the requested fields of a value. It implements the `fields` query par
 - The data is converted to JSON and back first, so the result has plain maps and slices and the original value is not changed.
 - For a `search.Result` the fields apply to `items`; the paging data is always kept.
 - Modifier errors wrap `ErrInvalidModifierData`, so the caller can choose to ignore them. Unknown modifiers and wrong arguments are other errors.
-- An array is filtered only if its first item is an object. In that case all the items must be objects, otherwise `Pick` panics.
+- An array is filtered only if its first item is an object. In that case the items that are not objects are returned as they are.
 - `excerpt` needs `max > 0` and leaves values that are not text as they are.
 
 ## Side Effects

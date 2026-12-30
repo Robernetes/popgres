@@ -110,7 +110,8 @@ func repeatRandomStringByRegex(r *syntax.Regexp, sb *strings.Builder, min int, m
 
 	n := min
 	if max != min {
-		randRange, err := randomNumber(max - min)
+		// popgres: +1 because the max is inclusive
+		randRange, err := randomNumber(max - min + 1)
 		if err != nil {
 			return err
 		}
