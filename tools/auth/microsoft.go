@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/Robernetes/popgres/tools/types"
 	"github.com/golang-jwt/jwt/v5"
@@ -63,6 +65,41 @@ func (p *Microsoft) SetExtra(data map[string]any) {
 	}
 }
 
+// BuildAuthURL implements Provider.BuildAuthURL() interface method.
+//
+// popgres: it requests also an id_token with the user email
+// if the multi-tenant default is used (see [Microsoft.isMultiTenant]).
+func (p *Microsoft) BuildAuthURL(state string, opts ...oauth2.AuthCodeOption) string {
+	if cast.ToString(p.extra[extraIdTokenEmailClaim]) == "" && p.isMultiTenant() {
+		scopes := slices.Clone(p.Scopes())
+		for _, scope := range []string{"openid", "email"} {
+			if !slices.Contains(scopes, scope) {
+				scopes = append(scopes, scope)
+			}
+		}
+
+		opts = append([]oauth2.AuthCodeOption{oauth2.SetAuthURLParam("scope", strings.Join(scopes, " "))}, opts...)
+	}
+
+	return p.BaseProvider.BuildAuthURL(state, opts...)
+}
+
+// isMultiTenant reports whether the provider accepts the users of any
+// Microsoft Entra ID tenant.
+//
+// It checks the token URL because the auth URL can be changed by the user
+// that signs in, but the code is always exchanged with the token URL.
+func (p *Microsoft) isMultiTenant() bool {
+	parsed, err := url.Parse(p.tokenURL)
+	if err != nil {
+		return true
+	}
+
+	tenant, _, _ := strings.Cut(strings.TrimLeft(parsed.Path, "/"), "/")
+
+	return strings.EqualFold(tenant, "common") || strings.EqualFold(tenant, "organizations")
+}
+
 // FetchAuthUser returns an AuthUser instance based on the Microsoft's user api.
 //
 // Graph explorer:  https://developer.microsoft.com/en-us/graph/graph-explorer
@@ -103,10 +140,7 @@ func (p *Microsoft) FetchAuthUser(token *oauth2.Token) (*AuthUser, error) {
 	// decide which email to trust and assign
 	switch p.extra[extraIdTokenEmailClaim] {
 	case "any_verified":
-		user.Email = p.extractIdTokenVerifiedPrimaryEmail(token)
-		if user.Email == "" {
-			user.Email = p.extractIdTokenVerifiedXmsEdovEmail(token)
-		}
+		user.Email = p.extractIdTokenAnyVerifiedEmail(token)
 	case "verified_primary_email":
 		user.Email = p.extractIdTokenVerifiedPrimaryEmail(token)
 	case "email_and_xms_edov":
@@ -114,6 +148,15 @@ func (p *Microsoft) FetchAuthUser(token *oauth2.Token) (*AuthUser, error) {
 	case "email":
 		user.Email = p.extractIdTokenEmail(token)
 	default:
+		// popgres: the admins of any tenant can set the "mail" of their users
+		// to an address that they don't own, so it can't be trusted if the app
+		// accepts users from all tenants
+		// (https://learn.microsoft.com/en-us/entra/identity-platform/migrate-off-email-claim-authorization)
+		if p.isMultiTenant() {
+			user.Email = p.extractIdTokenAnyVerifiedEmail(token)
+			break
+		}
+
 		// This is kept to avoid introducing breaking changes and generally
 		// it is considered safe because the provider was originally created
 		// for single-tenants apps. Furthermore the value is expected to be
@@ -152,12 +195,30 @@ func (p *Microsoft) extractIdTokenClaims(trustedIdToken *oauth2.Token) (jwt.MapC
 	return claims, nil
 }
 
+func (p *Microsoft) extractIdTokenAnyVerifiedEmail(trustedIdToken *oauth2.Token) string {
+	email := p.extractIdTokenVerifiedPrimaryEmail(trustedIdToken)
+	if email == "" {
+		email = p.extractIdTokenVerifiedXmsEdovEmail(trustedIdToken)
+	}
+
+	return email
+}
+
 func (p *Microsoft) extractIdTokenVerifiedPrimaryEmail(trustedIdToken *oauth2.Token) string {
 	claims, _ := p.extractIdTokenClaims(trustedIdToken)
 
-	email, _ := claims["verified_primary_email"].(string)
+	// popgres: the claim could be a list
+	switch v := claims["verified_primary_email"].(type) {
+	case string:
+		return v
+	case []any:
+		if len(v) > 0 {
+			email, _ := v[0].(string)
+			return email
+		}
+	}
 
-	return email
+	return ""
 }
 
 func (p *Microsoft) extractIdTokenVerifiedXmsEdovEmail(trustedIdToken *oauth2.Token) string {

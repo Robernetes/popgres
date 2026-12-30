@@ -60,7 +60,8 @@ func (p *Notion) FetchAuthUser(token *oauth2.Token) (*AuthUser, error) {
 					Id        string `json:"id"`
 					Name      string `json:"name"`
 					Person    struct {
-						Email string `json:"email"`
+						Email         string `json:"email"`
+						EmailVerified bool   `json:"email_verified"`
 					} `json:"person"`
 				} `json:"user"`
 			} `json:"owner"`
@@ -80,7 +81,6 @@ func (p *Notion) FetchAuthUser(token *oauth2.Token) (*AuthUser, error) {
 	user := &AuthUser{
 		Id:           extracted.Bot.Owner.User.Id,
 		Name:         extracted.Bot.Owner.User.Name,
-		Email:        extracted.Bot.Owner.User.Person.Email,
 		AvatarURL:    extracted.Bot.Owner.User.AvatarURL,
 		RawUser:      rawUser,
 		AccessToken:  token.AccessToken,
@@ -88,6 +88,11 @@ func (p *Notion) FetchAuthUser(token *oauth2.Token) (*AuthUser, error) {
 	}
 
 	user.Expiry, _ = types.ParseDateTime(token.Expiry)
+
+	// popgres: ignore the unverified emails
+	if extracted.Bot.Owner.User.Person.EmailVerified {
+		user.Email = extracted.Bot.Owner.User.Person.Email
+	}
 
 	return user, nil
 }

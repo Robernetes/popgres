@@ -5,6 +5,9 @@ window.app.oauth2 = window.app.oauth2 || {};
 window.app.oauth2.microsoft = function(providerInfo, namePrefix, data) {
     const uniqueId = "microsoft_" + app.utils.randomString();
 
+    // see Microsoft.isMultiTenant in tools/auth/microsoft.go
+    const isMultiTenant = () => /^https?:\/\/[^\/]+\/+(common|organizations)(\/|$)/i.test(data.config.tokenURL || "");
+
     const idTokenEmailClaimOptions = [
         {
             value: "",
@@ -16,7 +19,7 @@ window.app.oauth2.microsoft = function(providerInfo, namePrefix, data) {
                     t.br(),
                     t.small(
                         { className: "txt-hint" },
-                        `Extracts the "mail" field from the Graph API /me endpoint (this is a historical default and it is generally accepted to be safe in controlled/single-tenant AD setup).`,
+                        `Extracts the "mail" field from the Graph API /me endpoint (it is generally accepted to be safe in controlled/single-tenant AD setup). With a multi-tenant Token URL ("common" or "organizations") the field could be set to any address, so the verified id_token claims are used instead.`,
                     ),
                 );
             },
@@ -153,7 +156,27 @@ window.app.oauth2.microsoft = function(providerInfo, namePrefix, data) {
                         if (data.config.extra?.idTokenEmailClaim) {
                             return [" and ", t.code(null, "openid"), " (for the id_token)"];
                         }
+                        if (isMultiTenant()) {
+                            return [
+                                ", ",
+                                t.code(null, "openid"),
+                                " and ",
+                                t.code(null, "email"),
+                                " (for the id_token)",
+                            ];
+                        }
                     }, "."),
+                    t.p(
+                        {
+                            className: "txt-warning",
+                            hidden: () => !isMultiTenant() || !!data.config.extra?.idTokenEmailClaim,
+                        },
+                        "The Token URL accepts the users of any tenant. Add the ",
+                        t.code(null, "xms_edov"),
+                        " or ",
+                        t.code(null, "verified_primary_email"),
+                        " optional claims to the id_token of your Azure app, otherwise the users will have no email.",
+                    ),
                     t.p(
                         null,
                         "Any optional claim such as ",
