@@ -343,8 +343,7 @@ type Attributes struct {
 
 // Attributes returns attributes for the blob stored at key.
 //
-// If the blob does not exist, Attributes returns an error for which
-// gcerrors.Code will return gcerrors.NotFound.
+// If the blob does not exist, Attributes returns an ErrNotFound.
 func (b *Bucket) Attributes(ctx context.Context, key string) (_ *Attributes, err error) {
 	if !utf8.ValidString(key) {
 		return nil, fmt.Errorf("Attributes key must be a valid UTF-8 string: %q", key)
@@ -650,7 +649,6 @@ func (b *Bucket) NewWriter(ctx context.Context, key string, opts *WriterOptions)
 }
 
 // Copy the blob stored at srcKey to dstKey.
-// A nil CopyOptions is treated the same as the zero value.
 //
 // If the source blob does not exist, Copy returns an ErrNotFound.
 //
@@ -676,8 +674,7 @@ func (b *Bucket) Copy(ctx context.Context, dstKey, srcKey string) (err error) {
 
 // Delete deletes the blob stored at key.
 //
-// If the blob does not exist, Delete returns an error for which
-// gcerrors.Code will return gcerrors.NotFound.
+// If the blob does not exist, Delete returns an ErrNotFound.
 func (b *Bucket) Delete(ctx context.Context, key string) (err error) {
 	if !utf8.ValidString(key) {
 		return fmt.Errorf("Delete key must be a valid UTF-8 string: %q", key)

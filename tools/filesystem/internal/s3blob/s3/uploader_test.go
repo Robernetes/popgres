@@ -2,6 +2,7 @@ package s3_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -466,6 +467,42 @@ func TestUploaderMultipartUploadCompleteFailure(t *testing.T) {
 
 	err = httpClient.AssertNoRemaining()
 	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUploaderReuse(t *testing.T) {
+	t.Parallel()
+
+	httpClient := tests.NewClient(
+		&tests.RequestStub{
+			Method: http.MethodPut,
+			URL:    "http://test_bucket.example.com/test_key",
+		},
+	)
+
+	uploader := &s3.Uploader{
+		S3: &s3.S3{
+			Client:    httpClient,
+			Region:    "test_region",
+			Bucket:    "test_bucket",
+			Endpoint:  "http://example.com",
+			AccessKey: "123",
+			SecretKey: "abc",
+		},
+		Key:     "test_key",
+		Payload: strings.NewReader("abcdefg"),
+	}
+
+	if err := uploader.Upload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := uploader.Upload(context.Background()); !errors.Is(err, s3.ErrUsedUploader) {
+		t.Fatalf("Expected ErrUsedUploader, got %v", err)
+	}
+
+	if err := httpClient.AssertNoRemaining(); err != nil {
 		t.Fatal(err)
 	}
 }

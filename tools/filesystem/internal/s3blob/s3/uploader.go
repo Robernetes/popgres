@@ -79,6 +79,9 @@ func (u *Uploader) Upload(ctx context.Context, optReqFuncs ...func(*http.Request
 		return err
 	}
 
+	// popgres: the payload is consumed even if the upload fails
+	u.used = true
+
 	initPart, _, err := u.nextPart()
 	if err != nil && !errors.Is(err, io.EOF) {
 		return err
@@ -139,10 +142,6 @@ func (u *Uploader) validateAndNormalize() error {
 }
 
 func (u *Uploader) singleUpload(ctx context.Context, part []byte, optReqFuncs ...func(*http.Request)) error {
-	if u.used {
-		return ErrUsedUploader
-	}
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u.S3.URL(u.Key), bytes.NewReader(part))
 	if err != nil {
 		return err
@@ -180,10 +179,6 @@ type mpPart struct {
 
 // https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html
 func (u *Uploader) multipartInit(ctx context.Context, optReqFuncs ...func(*http.Request)) error {
-	if u.used {
-		return ErrUsedUploader
-	}
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.S3.URL(u.Key+"?uploads"), nil)
 	if err != nil {
 		return err
@@ -226,8 +221,6 @@ func (u *Uploader) multipartAbort(ctx context.Context, optReqFuncs ...func(*http
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	u.used = true
-
 	// ensure that the specified abort context is always valid to allow cleanup
 	var abortCtx = ctx
 	if abortCtx.Err() != nil {
@@ -261,8 +254,6 @@ func (u *Uploader) multipartAbort(ctx context.Context, optReqFuncs ...func(*http
 func (u *Uploader) multipartComplete(ctx context.Context, optReqFuncs ...func(*http.Request)) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-
-	u.used = true
 
 	// the list of parts must be sorted in ascending order
 	slices.SortFunc(u.uploadedParts, func(a, b *mpPart) int {

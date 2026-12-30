@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Robernetes/popgres/tools/filesystem/blob"
 	"github.com/Robernetes/popgres/tools/filesystem/internal/fileblob"
@@ -266,7 +267,8 @@ func (s *System) Upload(content []byte, fileKey string) error {
 	}
 
 	if _, err := w.Write(content); err != nil {
-		return errors.Join(err, w.Close())
+		w.Abort() // popgres: Close stores the partial content
+		return err
 	}
 
 	return w.Close()
@@ -291,16 +293,10 @@ func (s *System) UploadFile(file *File, fileKey string) error {
 		return fmt.Errorf("failed to rewind: %w", err)
 	}
 
-	originalName := file.OriginalName
-	if len(originalName) > 255 {
-		// keep only the first 255 chars as a very rudimentary measure
-		// to prevent the metadata to grow too big in size
-		originalName = originalName[:255]
-	}
 	opts := &blob.WriterOptions{
 		ContentType: mt.String(),
 		Metadata: map[string]string{
-			MetadataOriginalName: originalName,
+			MetadataOriginalName: truncateOriginalName(file.OriginalName),
 		},
 	}
 
@@ -310,7 +306,7 @@ func (s *System) UploadFile(file *File, fileKey string) error {
 	}
 
 	if _, err := w.ReadFrom(f); err != nil {
-		w.Close()
+		w.Abort() // popgres: Close stores the partial content
 		return err
 	}
 
@@ -336,16 +332,10 @@ func (s *System) UploadMultipart(fh *multipart.FileHeader, fileKey string) error
 		return fmt.Errorf("failed to rewind: %w", err)
 	}
 
-	originalName := fh.Filename
-	if len(originalName) > 255 {
-		// keep only the first 255 chars as a very rudimentary measure
-		// to prevent the metadata to grow too big in size
-		originalName = originalName[:255]
-	}
 	opts := &blob.WriterOptions{
 		ContentType: mt.String(),
 		Metadata: map[string]string{
-			MetadataOriginalName: originalName,
+			MetadataOriginalName: truncateOriginalName(fh.Filename),
 		},
 	}
 
@@ -356,11 +346,30 @@ func (s *System) UploadMultipart(fh *multipart.FileHeader, fileKey string) error
 
 	_, err = w.ReadFrom(f)
 	if err != nil {
-		w.Close()
+		w.Abort() // popgres: Close stores the partial content
 		return err
 	}
 
 	return w.Close()
+}
+
+// truncateOriginalName keeps only the first ~255 bytes of the name as a very
+// rudimentary measure to prevent the metadata to grow too big in size.
+//
+// popgres: without splitting a multi-byte character (the metadata must be valid UTF-8)
+func truncateOriginalName(name string) string {
+	const maxLength = 255
+
+	if len(name) <= maxLength {
+		return name
+	}
+
+	end := maxLength
+	for end > 0 && !utf8.RuneStart(name[end]) {
+		end--
+	}
+
+	return name[:end]
 }
 
 // NewWriter returns a new blob.Writer instance allowing direct file
@@ -729,7 +738,7 @@ func (s *System) createThumb(originalKey, thumbKey, thumbSize string) error {
 	// thumb encode (aka. upload)
 	err = imaging.Encode(w, thumbImg, format)
 	if err != nil {
-		w.Close()
+		w.Abort() // popgres: Close stores the partial content
 		return err
 	}
 

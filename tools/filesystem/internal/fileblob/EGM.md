@@ -17,7 +17,7 @@ Implements the [blob](../../blob/EGM.md) `Driver` interface on top of a local di
 - With `NoTempDir` the temporary file is created next to the target. It is needed when `os.TempDir` is on another mount, because the rename would fail. A killed process can leave `.tmp` files behind.
 - A missing `.attrs` file is not an error: the content type becomes `application/octet-stream` and MD5 is nil.
 - `NormalizeError` adds `blob.ErrNotFound` to "not exist" errors. The driver methods return raw errors.
-- `ListPaged` uses a page size of 1000 when none is set. The page token is the last returned key. Unreadable entries are skipped.
+- `ListPaged` uses a page size of 1000 when none is set. The page token is the last returned key, so the directories must be visited in the order of the keys (`walkKeys`) and not in the `filepath.WalkDir` one. Unreadable entries are skipped.
 - `Delete` removes the file and its `.attrs` file. Empty parent directories stay.
 
 ## Side Effects

@@ -21,7 +21,7 @@ A small S3 REST client with AWS Signature V4 signing. It covers only what the [s
 - The hooks run after the package sets its own headers and before signing. For the `Uploader` they apply to every internal request and may run concurrently.
 - `Uploader` needs a non-nil `S3`, a non-empty `Key` and a non-nil `Payload`. `MaxConcurrency <= 0` becomes 5 and `MinPartSize <= 0` becomes 6 MiB.
 - A first chunk smaller than `MinPartSize` is sent as a single PUT, anything else as a multipart upload. A failed part or a failed completion triggers an abort request.
-- Create a new `Uploader` for each upload. Reuse is only detected after a multipart complete or abort, not after a single PUT.
+- Create a new `Uploader` for each upload. A second `Upload` returns `ErrUsedUploader`, also if the first one failed.
 - There are no retries and no timeouts in this package. The caller context is the only limit.
 - `HeadObjectResponse.Metadata` keys are lowercased and have no `x-amz-meta-` prefix.
 

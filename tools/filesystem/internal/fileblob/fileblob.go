@@ -62,6 +62,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -229,7 +230,6 @@ func (drv *driver) ListPaged(ctx context.Context, opts *blob.ListOptions) (*blob
 	// added. It is used to avoid adding it again; all files in this "directory"
 	// are collapsed to the single directory entry.
 	var lastPrefix string
-	var lastKeyAdded string
 
 	// If the Prefix contains a "/", we can set the root of the Walk
 	// to the path specified by the Prefix as any files below the path will not
@@ -249,7 +249,9 @@ func (drv *driver) ListPaged(ctx context.Context, opts *blob.ListOptions) (*blob
 	var result blob.ListPage
 
 	// Do a full recursive scan of the root directory.
-	err := filepath.WalkDir(root, func(path string, info fs.DirEntry, err error) error {
+	//
+	// popgres: in the order of the keys, otherwise the page token skips some of them
+	err := walkKeys(root, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			// Couldn't read this file/directory for some reason; just skip it.
 			return nil
@@ -350,28 +352,12 @@ func (drv *driver) ListPaged(ctx context.Context, opts *blob.ListOptions) (*blob
 		}
 
 		// If we've already got a full page of results, set NextPageToken and stop.
-		// Unless the current object is a directory, in which case there may
-		// still be objects coming that are alphabetically before it (since
-		// we appended the delimiter). In that case, keep going; we'll trim the
-		// extra entries (if any) before returning.
-		if len(result.Objects) == pageSize && !obj.IsDir {
+		if len(result.Objects) == pageSize {
 			result.NextPageToken = []byte(result.Objects[pageSize-1].Key)
 			return io.EOF
 		}
 
 		result.Objects = append(result.Objects, obj)
-
-		// Normally, objects are added in the correct order (by Key).
-		// However, sometimes adding the file delimiter messes that up
-		// (e.g., if the file delimiter is later in the alphabet than the last character of a key).
-		// Detect if this happens and swap if needed.
-		if len(result.Objects) > 1 && obj.Key < lastKeyAdded {
-			i := len(result.Objects) - 1
-			result.Objects[i-1], result.Objects[i] = result.Objects[i], result.Objects[i-1]
-			lastKeyAdded = result.Objects[i].Key
-		} else {
-			lastKeyAdded = obj.Key
-		}
 
 		return nil
 	})
@@ -379,12 +365,73 @@ func (drv *driver) ListPaged(ctx context.Context, opts *blob.ListOptions) (*blob
 		return nil, err
 	}
 
-	if len(result.Objects) > pageSize {
-		result.Objects = result.Objects[0:pageSize]
-		result.NextPageToken = []byte(result.Objects[pageSize-1].Key)
+	return &result, nil
+}
+
+// walkKeys is similar to [filepath.WalkDir] but the files are visited in
+// the lexicographical order of their keys.
+//
+// The order is different when the name of a directory is a prefix of another
+// name, eg. the "a-b" key is before "a/x", but the "a" directory is before "a-b".
+func walkKeys(root string, fn fs.WalkDirFunc) error {
+	info, err := os.Lstat(root)
+	if err != nil {
+		err = fn(root, nil, err)
+	} else {
+		err = walkKeysEntry(root, fs.FileInfoToDirEntry(info), fn)
 	}
 
-	return &result, nil
+	if err == filepath.SkipDir {
+		return nil
+	}
+
+	return err
+}
+
+func walkKeysEntry(path string, entry fs.DirEntry, fn fs.WalkDirFunc) error {
+	if err := fn(path, entry, nil); err != nil || !entry.IsDir() {
+		if err == filepath.SkipDir && entry.IsDir() {
+			return nil
+		}
+		return err
+	}
+
+	children, err := os.ReadDir(path)
+	if err != nil {
+		// report the error as a second call for the same directory
+		if err = fn(path, entry, err); err != nil {
+			if err == filepath.SkipDir {
+				return nil
+			}
+			return err
+		}
+	}
+
+	type child struct {
+		key   string
+		entry fs.DirEntry
+	}
+	sorted := make([]child, len(children))
+	for i, c := range children {
+		sorted[i] = child{key: unescapeKey(c.Name()), entry: c}
+		if c.IsDir() {
+			sorted[i].key += "/"
+		}
+	}
+	slices.SortFunc(sorted, func(a, b child) int {
+		return strings.Compare(a.key, b.key)
+	})
+
+	for _, c := range sorted {
+		if err := walkKeysEntry(filepath.Join(path, c.entry.Name()), c.entry, fn); err != nil {
+			if err == filepath.SkipDir {
+				break
+			}
+			return err
+		}
+	}
+
+	return nil
 }
 
 // Attributes implements [blob/Driver.Attributes].

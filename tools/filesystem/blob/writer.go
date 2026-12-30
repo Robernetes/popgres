@@ -137,6 +137,24 @@ func (w *Writer) Close() (err error) {
 	return wrapError(w.drv, w.w.Close(), w.key)
 }
 
+// Abort cancels the write operation and closes the writer without storing the blob
+// (an existing blob with the same key is not changed).
+//
+// It must be called instead of [Writer.Close] when only a part of the content was written.
+func (w *Writer) Abort() {
+	if w.closed {
+		return
+	}
+	w.closed = true
+
+	// the drivers discard the written content if their context is canceled
+	w.cancel()
+
+	if w.w != nil {
+		_ = w.w.Close()
+	}
+}
+
 // open tries to detect the MIME type of p and write it to the blob.
 // The error it returns is wrapped.
 func (w *Writer) open(p []byte) (int, error) {

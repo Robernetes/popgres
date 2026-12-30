@@ -1349,3 +1349,103 @@ func checkHooks(t *testing.T, hookCalls, expectations map[string]int) {
 		}
 	}
 }
+
+func TestFilesystemUploadLongOriginalName(t *testing.T) {
+	fsys, err := filesystem.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fsys.Close()
+
+	file, err := filesystem.NewFileFromBytes([]byte("test"), "test.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.OriginalName = strings.Repeat("a", 254) + "ñ.txt" // the 255th byte is in the middle of the "ñ"
+
+	if err := fsys.UploadFile(file, "file"); err != nil {
+		t.Fatal(err)
+	}
+
+	// multipart
+	body := new(bytes.Buffer)
+	mp := multipart.NewWriter(body)
+	w, err := mp.CreateFormFile("test", file.OriginalName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.Write([]byte("test"))
+	mp.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/", body)
+	req.Header.Add("Content-Type", mp.FormDataContentType())
+	_, fh, err := req.FormFile("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fsys.UploadMultipart(fh, "multipart"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{"file", "multipart"} {
+		attrs, err := fsys.Attributes(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name := attrs.Metadata[filesystem.MetadataOriginalName]; name != strings.Repeat("a", 254) {
+			t.Fatalf("[%s] Unexpected original name %q", key, name)
+		}
+	}
+}
+
+type brokenFileReader struct{ *bytes.Reader }
+
+func (r brokenFileReader) Open() (io.ReadSeekCloser, error) { return r, nil }
+
+func (r brokenFileReader) Close() error { return nil }
+
+// hide the bytes.Reader WriterTo
+func (r brokenFileReader) WriteTo(w io.Writer) (int64, error) {
+	return io.Copy(w, struct{ io.Reader }{r})
+}
+
+func (r brokenFileReader) Read(p []byte) (int, error) {
+	if r.Len() < 100 {
+		return 0, errors.New("test read error")
+	}
+	return r.Reader.Read(p[:min(len(p), 100)])
+}
+
+func TestFilesystemUploadFileReadError(t *testing.T) {
+	fsys, err := filesystem.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fsys.Close()
+
+	if err := fsys.Upload([]byte("old"), "existing"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{"existing", "new"} {
+		file := &filesystem.File{
+			Name:   "test",
+			Reader: brokenFileReader{bytes.NewReader(make([]byte, 10050))},
+		}
+		if err := fsys.UploadFile(file, key); err == nil {
+			t.Fatalf("[%s] Expected an upload error", key)
+		}
+	}
+
+	if ok, _ := fsys.Exists("new"); ok {
+		t.Fatal("Expected the truncated file to not be stored")
+	}
+
+	attrs, err := fsys.Attributes("existing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attrs.Size != 3 {
+		t.Fatalf("Expected the existing file to be kept, got size %d", attrs.Size)
+	}
+}
