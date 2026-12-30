@@ -380,3 +380,35 @@ func TestCronClaimFunc(t *testing.T) {
 		}
 	})
 }
+
+// Stop must not wait for a tick that is waiting for the cron lock.
+func TestCronStopDuringTick(t *testing.T) {
+	t.Parallel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+
+		c := New()
+		c.SetInterval(time.Millisecond)
+		c.MustAdd("test", "* * * * *", func() {})
+
+		for i := range 500 {
+			c.Start()
+			time.Sleep(time.Duration(i%5) * 500 * time.Microsecond)
+			c.Stop()
+		}
+
+		// a tick that was starting must not resume the stopped cron
+		time.Sleep(10 * time.Millisecond)
+		if c.HasStarted() {
+			t.Error("Expected the cron to be stopped")
+		}
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("Stop deadlock")
+	}
+}

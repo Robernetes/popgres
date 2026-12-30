@@ -25,7 +25,7 @@ type Cron struct {
 	timezone   *time.Location
 	ticker     *time.Ticker
 	startTimer *time.Timer
-	tickerDone chan bool
+	tickerDone chan struct{} // closed on stop (nil if not started)
 	jobs       []*Job
 	interval   time.Duration
 	claim      ClaimFunc
@@ -50,10 +50,9 @@ type ClaimFunc func(jobId string, slot time.Time) bool
 // You can change the default timezone with Cron.SetTimezone().
 func New() *Cron {
 	return &Cron{
-		interval:   1 * time.Minute,
-		timezone:   time.UTC,
-		jobs:       []*Job{},
-		tickerDone: make(chan bool),
+		interval: 1 * time.Minute,
+		timezone: time.UTC,
+		jobs:     []*Job{},
 	}
 }
 
@@ -183,35 +182,55 @@ func (c *Cron) Stop() {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
+	c.stop()
+}
+
+// stop is the same as Stop but it must be called with the locked mutex.
+//
+// popgres: it doesn't wait for the ticker goroutine, because
+// it could be waiting for the same mutex to run the due jobs
+func (c *Cron) stop() {
 	if c.startTimer != nil {
 		c.startTimer.Stop()
 		c.startTimer = nil
 	}
 
-	if c.ticker == nil {
-		return // already stopped
+	if c.tickerDone != nil {
+		close(c.tickerDone)
+		c.tickerDone = nil
 	}
 
-	c.tickerDone <- true
-	c.ticker.Stop()
-	c.ticker = nil
+	if c.ticker != nil {
+		c.ticker.Stop()
+		c.ticker = nil
+	}
 }
 
 // Start starts the cron ticker.
 //
 // Calling Start() on already started cron will restart the ticker.
 func (c *Cron) Start() {
-	c.Stop()
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	c.stop()
+
+	done := make(chan struct{})
+	c.tickerDone = done
 
 	// delay the ticker to start at 00 of 1 c.interval duration
 	now := time.Now()
 	next := now.Add(c.interval).Truncate(c.interval)
 	delay := next.Sub(now)
 
-	c.mux.Lock()
 	c.startTimer = time.AfterFunc(delay, func() {
 		c.mux.Lock()
-		c.ticker = time.NewTicker(c.interval)
+		if c.tickerDone != done {
+			c.mux.Unlock()
+			return // stopped or restarted in the meantime
+		}
+		ticker := time.NewTicker(c.interval)
+		c.ticker = ticker
 		c.mux.Unlock()
 
 		// run immediately at 00
@@ -221,15 +240,14 @@ func (c *Cron) Start() {
 		routine.FireAndForget(func() {
 			for {
 				select {
-				case <-c.tickerDone:
+				case <-done:
 					return
-				case t := <-c.ticker.C:
+				case t := <-ticker.C:
 					c.runDue(t)
 				}
 			}
 		})
 	})
-	c.mux.Unlock()
 }
 
 // HasStarted checks whether the current Cron ticker has been started.
