@@ -75,8 +75,10 @@ export function input(props) {
     function addFiles(files) {
         const normalized = app.utils.toArray(props.record[props.field.name]);
 
+        const maxSelect = props.field.maxSelect || 1;
         for (let file of files) {
-            if (local.maxReached) {
+            // note: the record is updated after the loop
+            if (normalized.length - totalDeletedFiles() >= maxSelect) {
                 console.warn("can't add more files - max allowed files reached");
                 break;
             }

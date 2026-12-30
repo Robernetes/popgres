@@ -253,6 +253,7 @@ export function backupsForm(propsArg = {}) {
                             app.components.s3ConfigFields({
                                 toggleLabel: "Store backups in S3 storage",
                                 testFilesystem: "backups",
+                                configKey: "backups.s3",
                                 config: () => data.formSettings.backups.s3,
                             }),
                         ),

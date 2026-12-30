@@ -13,7 +13,7 @@ The file field: upload, preview, sort and remove the files of a record. It follo
 - Stored files are strings and new files are `Blob` objects. Any other value, for example from an old draft, is dropped.
 - Removing a stored file only marks it, so it can be restored until the save. `onrecordsave` takes the marked files out of the payload. New files are removed at once.
 - Stored files always come before new ones when sorting.
-- Once `maxSelect` is reached, the upload button and the drop area accept no more files. The limit is not applied inside a single multi-file selection, so the server must validate it.
+- Once `maxSelect` is reached, the upload button and the drop area accept no more files. The extra files of a multi-file selection are ignored.
 - Files are not copied to duplicated records.
 - The placeholders of `dummyData` for submit examples are wrapped in `[[` and `]]`, which `docsCreate.js` removes.
 

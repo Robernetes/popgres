@@ -11,7 +11,7 @@ The SQL console. It runs raw SQL in the Postgres database of the app and shows t
 - Queries that contain a write keyword ask for a confirmation. The list is in `needConfirmation` and must match `knownWriteQueryPrefixes` in `apis/sql.go`. It is only a warning in the page, not a permission check, and it does not include every statement that can write.
 - When `settings.meta.hideControls` is on, the first query also asks for a confirmation.
 - The server returns at most 1000 rows and stops after 3 minutes. Only the result of the last statement is returned, and all values are strings.
-- The table shows 250 rows at first, and the CSV has only the rows that are shown.
+- The table shows 250 rows at first, and the CSV always has all the returned rows.
 - Sorting compares text, also for numbers.
 
 ## Side Effects

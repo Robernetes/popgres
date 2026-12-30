@@ -101,7 +101,7 @@ function recordsPickerModal(settings = defaultSettings) {
             return;
         }
 
-        data.isLoadingSelected = true;
+        data.isLoadingPreselected = true;
 
         let loaded = [];
 
@@ -143,11 +143,11 @@ function recordsPickerModal(settings = defaultSettings) {
             }
 
             data.selected = orderedSelected;
-            data.isLoadingSelected = false;
+            data.isLoadingPreselected = false;
         } catch (err) {
             if (!err.isAbort) {
                 app.checkApiError(err);
-                data.isLoadingSelected = false;
+                data.isLoadingPreselected = false;
             }
         }
     }
@@ -306,7 +306,7 @@ function recordsPickerModal(settings = defaultSettings) {
             ),
         ),
         t.div(
-            { className: "modal-content", hidden: () => data.isLoadingCollection },
+            { className: "modal-content" },
             t.div(
                 {
                     className: "list records-picker-list",
@@ -465,7 +465,7 @@ function recordsPickerModal(settings = defaultSettings) {
                 {
                     type: "button",
                     className: "btn expanded",
-                    disabled: () => data.isLoadingCollection,
+                    disabled: () => data.isLoadingPreselected,
                     onclick: () => {
                         const selected = JSON.parse(JSON.stringify(data.selected));
 

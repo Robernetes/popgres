@@ -178,11 +178,11 @@ export function docsBatch(collection) {
             null,
             "When using the official SDKs the batch requests are transparently constructed by their service handler.",
         ),
-        t.p(null, "For the cases when you don't use the SDKs, the she supported batch request actions are:"),
+        t.p(null, "For the cases when you don't use the SDKs, the supported batch request actions are:"),
         t.ul(
             null,
             t.li(null, "record create - ", t.code(null, "POST /api/collections/{collection}/records")),
-            t.li(null, "record update - ", t.code(null, "PATCH /api/collections/{collection}/records")),
+            t.li(null, "record update - ", t.code(null, "PATCH /api/collections/{collection}/records/{id}")),
             t.li(
                 null,
                 "record upsert - ",

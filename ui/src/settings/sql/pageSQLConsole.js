@@ -20,16 +20,16 @@ export function pageSQLConsole(route) {
         errorMsg: "",
         executedHistory: app.utils.getLocalHistory(SQL_HISTORY_STORAGE_KEY, []),
 
-        get sortedResultRows() {
+        // all result rows
+        get sortedRows() {
             // no client-side sort
             if (typeof pageData.sort?.index == "undefined") {
-                const rows = pageData.result?.rows || [];
-                return pageData.maxRows >= rows.length ? rows : rows.slice(0, pageData.maxRows);
+                return pageData.result?.rows || [];
             }
 
             const isAsc = !!pageData.sort?.asc;
 
-            const sorted = pageData.result?.rows?.toSorted((rowA, rowB) => {
+            return pageData.result?.rows?.toSorted((rowA, rowB) => {
                 let valA = rowA[pageData.sort.index];
                 let valB = rowB[pageData.sort.index];
 
@@ -50,8 +50,11 @@ export function pageSQLConsole(route) {
                 }
                 return valA.localeCompare(valB);
             }) || [];
-
-            return pageData.maxRows >= sorted.length ? sorted : sorted.slice(0, pageData.maxRows);
+        },
+        // only the visible result rows
+        get sortedResultRows() {
+            const rows = pageData.sortedRows;
+            return pageData.maxRows >= rows.length ? rows : rows.slice(0, pageData.maxRows);
         },
         get totalRemainingRows() {
             return (pageData.result?.rows?.length << 0) - pageData.sortedResultRows.length;
@@ -177,7 +180,7 @@ export function pageSQLConsole(route) {
             return;
         }
 
-        const data = [pageData.result.columns.map((c) => c.name)].concat(pageData.sortedResultRows);
+        const data = [pageData.result.columns.map((c) => c.name)].concat(pageData.sortedRows);
 
         const name = "export_" + new Date().toISOString().replace(/[\-\:\.]/g, "") + ".csv";
 
@@ -311,7 +314,7 @@ export function pageSQLConsole(route) {
                     language: "sql",
                     required: true,
                     name: "query",
-                    placeholder: "e.g. EXPLAIN QUERY PLAN SELECT * from users WHERE verified=true",
+                    placeholder: "e.g. EXPLAIN SELECT * from users WHERE verified=true",
                     value: () => pageData.query,
                     oninput: (val) => pageData.query = val,
                     onblur: (val) => pageData.query = val.trim(),

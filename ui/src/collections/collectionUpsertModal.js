@@ -292,7 +292,7 @@ function collectionUpsertModal(rawCollection, modalSettings) {
                     input?.focus();
                 }
             },
-            onbeforeopen: () => {
+            onbeforeopen: (el) => {
                 initCollection(rawCollection);
 
                 return modalSettings.onbeforeopen?.(el);

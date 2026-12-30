@@ -41,10 +41,10 @@ export function settings(props) {
                 t.label(
                     { htmlFor: uniqueId + ".required" },
                     t.span({ className: "txt" }, "Required"),
-                    t.small({ className: "txt-hint" }, "(=true)"),
+                    t.small({ className: "txt-hint" }, "(!=0,0)"),
                     t.i({
                         className: "ri-information-line link-hint",
-                        ariaDescription: app.attrs.tooltip("Requires the field value to be true."),
+                        ariaDescription: app.attrs.tooltip("Requires the field coordinates to be other than 0,0."),
                     }),
                 ),
             ),

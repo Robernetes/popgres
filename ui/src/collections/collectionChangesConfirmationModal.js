@@ -131,16 +131,15 @@ window.app.modals.openCollectionChangesConfirmation = async function(
                 }
 
                 // check if there are existing externalAuths
-                const haveExternalAuths = await app.pb.collection("_externalAuths").getFirstListItem(
-                    app.pb.filter("collectionRef={:collectionId} && provider={:provider}", {
+                const externalAuths = await app.pb.collection("_externalAuths").getList(1, 1, {
+                    filter: app.pb.filter("collectionRef={:collectionId} && provider={:provider}", {
                         collectionId: newCollection?.id,
                         provider: name,
                     }),
-                    {
-                        requestKey: null,
-                    },
-                );
-                if (haveExternalAuths) {
+                    skipTotal: true,
+                    requestKey: null,
+                });
+                if (externalAuths.items.length) {
                     data.conflictingOIDCProviders.push({ name, oldHost, newHost });
                 }
             }

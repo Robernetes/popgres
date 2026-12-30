@@ -650,7 +650,7 @@ function recordUpsertModal(collection, rawRecord, modalSettings) {
         {
             pbEvent: "recordUpsertModal",
             className: "modal record-upsert-modal",
-            onbeforeopen: () => {
+            onbeforeopen: (el) => {
                 initRecord(rawRecord);
 
                 return modalSettings.onbeforeopen?.(el);
