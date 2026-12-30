@@ -3,6 +3,7 @@ package router
 import (
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Robernetes/popgres/tools/hook"
@@ -81,24 +82,15 @@ func (group *RouterGroup[T]) Unbind(middlewareIds ...string) *RouterGroup[T] {
 			continue
 		}
 
-		// remove from the group middlwares
-		for i := len(group.Middlewares) - 1; i >= 0; i-- {
-			if group.Middlewares[i].Id == middlewareId {
-				group.Middlewares = append(group.Middlewares[:i], group.Middlewares[i+1:]...)
-			}
-		}
-
-		// remove from the group children
-		for i := len(group.children) - 1; i >= 0; i-- {
-			switch v := group.children[i].(type) {
-			case *RouterGroup[T]:
-				v.Unbind(middlewareId)
-			case *Route[T]:
-				v.Unbind(middlewareId)
-			}
-		}
+		// remove from the group and its children middlewares
+		group.removeMiddleware(middlewareId)
 
 		// add to the exclude list
+		//
+		// popgres: only to the list of the current group, because the lists of all
+		// parent groups are checked on build (see Router.loadMux). In this way it is
+		// applied also to the children that are registered later, and the existing
+		// children have the middleware again if it is bound back to the group.
 		if group.excludedMiddlewares == nil {
 			group.excludedMiddlewares = map[string]struct{}{}
 		}
@@ -106,6 +98,24 @@ func (group *RouterGroup[T]) Unbind(middlewareIds ...string) *RouterGroup[T] {
 	}
 
 	return group
+}
+
+// removeMiddleware removes the middleware from the group and all of its children.
+func (group *RouterGroup[T]) removeMiddleware(middlewareId string) {
+	isMatch := func(m *hook.Handler[T]) bool {
+		return m.Id == middlewareId
+	}
+
+	group.Middlewares = slices.DeleteFunc(group.Middlewares, isMatch)
+
+	for _, child := range group.children {
+		switch v := child.(type) {
+		case *RouterGroup[T]:
+			v.removeMiddleware(middlewareId)
+		case *Route[T]:
+			v.Middlewares = slices.DeleteFunc(v.Middlewares, isMatch)
+		}
+	}
 }
 
 // Route registers a single route into the current group.
@@ -127,47 +137,47 @@ func (group *RouterGroup[T]) Route(method string, path string, action func(e T) 
 	return route
 }
 
-// Any is a shorthand for [RouterGroup.AddRoute] with "" as route method (aka. matches any method).
+// Any is a shorthand for [RouterGroup.Route] with "" as route method (aka. matches any method).
 func (group *RouterGroup[T]) Any(path string, action func(e T) error) *Route[T] {
 	return group.Route("", path, action)
 }
 
-// GET is a shorthand for [RouterGroup.AddRoute] with GET as route method.
+// GET is a shorthand for [RouterGroup.Route] with GET as route method.
 func (group *RouterGroup[T]) GET(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodGet, path, action)
 }
 
-// SEARCH is a shorthand for [RouterGroup.AddRoute] with SEARCH as route method.
+// SEARCH is a shorthand for [RouterGroup.Route] with SEARCH as route method.
 func (group *RouterGroup[T]) SEARCH(path string, action func(e T) error) *Route[T] {
 	return group.Route("SEARCH", path, action)
 }
 
-// POST is a shorthand for [RouterGroup.AddRoute] with POST as route method.
+// POST is a shorthand for [RouterGroup.Route] with POST as route method.
 func (group *RouterGroup[T]) POST(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodPost, path, action)
 }
 
-// DELETE is a shorthand for [RouterGroup.AddRoute] with DELETE as route method.
+// DELETE is a shorthand for [RouterGroup.Route] with DELETE as route method.
 func (group *RouterGroup[T]) DELETE(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodDelete, path, action)
 }
 
-// PATCH is a shorthand for [RouterGroup.AddRoute] with PATCH as route method.
+// PATCH is a shorthand for [RouterGroup.Route] with PATCH as route method.
 func (group *RouterGroup[T]) PATCH(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodPatch, path, action)
 }
 
-// PUT is a shorthand for [RouterGroup.AddRoute] with PUT as route method.
+// PUT is a shorthand for [RouterGroup.Route] with PUT as route method.
 func (group *RouterGroup[T]) PUT(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodPut, path, action)
 }
 
-// HEAD is a shorthand for [RouterGroup.AddRoute] with HEAD as route method.
+// HEAD is a shorthand for [RouterGroup.Route] with HEAD as route method.
 func (group *RouterGroup[T]) HEAD(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodHead, path, action)
 }
 
-// OPTIONS is a shorthand for [RouterGroup.AddRoute] with OPTIONS as route method.
+// OPTIONS is a shorthand for [RouterGroup.Route] with OPTIONS as route method.
 func (group *RouterGroup[T]) OPTIONS(path string, action func(e T) error) *Route[T] {
 	return group.Route(http.MethodOptions, path, action)
 }

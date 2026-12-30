@@ -251,3 +251,66 @@ func TestRouterUnbind(t *testing.T) {
 		})
 	}
 }
+
+func TestRouterUnbindSubGroups(t *testing.T) {
+	calls := ""
+
+	middleware := func(id string) *hook.Handler[*router.Event] {
+		return &hook.Handler[*router.Event]{
+			Id: id,
+			Func: func(e *router.Event) error {
+				calls += id + ":"
+				return e.Next()
+			},
+		}
+	}
+	action := func(e *router.Event) error {
+		calls += "action"
+		return nil
+	}
+
+	r := router.NewRouter(func(w http.ResponseWriter, r *http.Request) (*router.Event, router.EventCleanupFunc) {
+		return &router.Event{Response: w, Request: r}, nil
+	})
+	r.Bind(middleware("root"))
+
+	// unbind before and after registering a child group
+	g1 := r.Group("/g1")
+	g1.Group("/before").GET("/", action)
+	g1.Unbind("root")
+	g1.Group("/after").Group("/nested").GET("/", action)
+	g1.Group("/rebind").Bind(middleware("root")).GET("/", action)
+
+	// unbind and then bind again
+	g2 := r.Group("/g2").Bind(middleware("auth"))
+	g2.Group("/child").GET("/", action)
+	g2.GET("/route", action)
+	excluded := g2.Group("/excluded")
+	excluded.Unbind("auth")
+	excluded.GET("/", action)
+	g2.Unbind("auth")
+	g2.Bind(middleware("auth"))
+
+	mux, err := r.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	scenarios := map[string]string{
+		"/g1/before/":       "action",
+		"/g1/after/nested/": "action",
+		"/g1/rebind/":       "root:action",
+		"/g2/child/":        "root:auth:action",
+		"/g2/route":         "root:auth:action",
+		"/g2/excluded/":     "root:action",
+	}
+	for path, expected := range scenarios {
+		t.Run(path, func(t *testing.T) {
+			calls = ""
+			mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+			if calls != expected {
+				t.Fatalf("Expected calls %q, got %q", expected, calls)
+			}
+		})
+	}
+}

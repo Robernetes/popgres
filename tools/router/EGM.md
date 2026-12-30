@@ -22,7 +22,7 @@ An HTTP router over `http.ServeMux`, with groups, middlewares, typed events and 
 - A middleware must call `e.Next()` to continue. The route action is always last.
 - Middlewares are sorted by `Priority` across all the levels. The group order only decides between equal priorities.
 - A later middleware with the same `Id` replaces the earlier one. `Unbind` needs an id, so functions added with `BindFunc` cannot be removed.
-- `Unbind` on a group applies to the children that exist at that moment. A subgroup created later still gets the middlewares of the higher groups.
+- `Unbind` on a group applies to all of its children, also to the ones created later. A child has the middleware again only if it is bound to the child or back to the group.
 - The routes and middlewares are fixed when `BuildMux` runs. It adds a catch-all 404 route if there is none. Invalid or duplicated patterns panic in `http.ServeMux`.
 - A returned error becomes an `ApiError`: `sql.ErrNoRows` and `fs.ErrNotExist` give 404 and any other error gives 400, not 500.
 - If the response was already written, the error is dropped without a log.

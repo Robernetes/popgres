@@ -221,13 +221,13 @@ func unmarshalInStructValue(
 			continue
 		}
 
-		if tag != "" {
-			structPrefix = tag
-		} else {
-			structPrefix = name // name is empty for anonymous structs -> no prefix
+		// popgres: the prefix has all parent names and it is not shared with the next fields
+		nestedPrefix := name
+		if nestedPrefix == "" {
+			nestedPrefix = structPrefix // anonymous structs don't have their own prefix
 		}
 
-		if err := unmarshalInStructValue(data, fieldValue, structTagKey, structPrefix); err != nil {
+		if err := unmarshalInStructValue(data, fieldValue, structTagKey, nestedPrefix); err != nil {
 			return err
 		}
 	}

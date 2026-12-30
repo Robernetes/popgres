@@ -481,3 +481,59 @@ func TestUnmarshalRequestDataUnexportedFields(t *testing.T) {
 		t.Fatalf("Expected the unexportedWithTag field to remain empty, got %q", dst.unexportedWithTag)
 	}
 }
+
+func TestUnmarshalRequestDataNestedPrefixes(t *testing.T) {
+	t.Parallel()
+
+	type Embedded struct {
+		E string `form:"e"`
+	}
+	type nested struct {
+		A     string `form:"a"`
+		Inner struct {
+			B string `form:"b"`
+		} `form:"inner"`
+		NoTag struct {
+			C string `form:"c"`
+		}
+		D string `form:"d"`
+		Embedded
+	}
+	type TestStruct struct {
+		First nested `form:"first"`
+		Last  string `form:"last"`
+	}
+
+	expected := TestStruct{Last: "6"}
+	expected.First.A = "1"
+	expected.First.Inner.B = "2"
+	expected.First.NoTag.C = "3"
+	expected.First.D = "4"
+	expected.First.E = "5"
+
+	for _, prefix := range []string{"", "root"} {
+		data := map[string][]string{}
+		for k, v := range map[string]string{
+			"first.a":       "1",
+			"first.inner.b": "2",
+			"first.NoTag.c": "3",
+			"first.d":       "4",
+			"first.e":       "5",
+			"last":          "6",
+		} {
+			if prefix != "" {
+				k = prefix + "." + k
+			}
+			data[k] = []string{v}
+		}
+		data["inner.b"] = []string{"invalid"}
+
+		var dst TestStruct
+		if err := router.UnmarshalRequestData(data, &dst, "", prefix); err != nil {
+			t.Fatal(err)
+		}
+		if dst != expected {
+			t.Fatalf("[%q] Expected\n%+v\ngot\n%+v", prefix, expected, dst)
+		}
+	}
+}

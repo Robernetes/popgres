@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 
 	"github.com/Robernetes/popgres/tools/hook"
 )
@@ -96,25 +97,21 @@ func (r *Router[T]) loadMux(mux *http.ServeMux, group *RouterGroup[T], parents [
 				pattern = v.Method + " "
 			}
 
-			// add parent groups middlewares
-			for _, p := range parents {
-				pattern += p.Prefix
-				for _, h := range p.Middlewares {
-					if _, ok := p.excludedMiddlewares[h.Id]; !ok {
-						if _, ok = group.excludedMiddlewares[h.Id]; !ok {
-							if _, ok = v.excludedMiddlewares[h.Id]; !ok {
-								routeHook.Bind(h)
-							}
+			// add the parent and the current groups middlewares
+			//
+			// popgres: a middleware could be excluded by any
+			// of the groups between its own group and the route
+			groups := slices.Concat(parents, []*RouterGroup[T]{group})
+			for i, g := range groups {
+				pattern += g.Prefix
+				for _, h := range g.Middlewares {
+					_, excluded := v.excludedMiddlewares[h.Id]
+					for _, sub := range groups[i:] {
+						if _, ok := sub.excludedMiddlewares[h.Id]; ok {
+							excluded = true
 						}
 					}
-				}
-			}
-
-			// add current groups middlewares
-			pattern += group.Prefix
-			for _, h := range group.Middlewares {
-				if _, ok := group.excludedMiddlewares[h.Id]; !ok {
-					if _, ok = v.excludedMiddlewares[h.Id]; !ok {
+					if !excluded {
 						routeHook.Bind(h)
 					}
 				}
