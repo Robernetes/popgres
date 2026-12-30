@@ -23,7 +23,7 @@ Converts the `filter`, `sort` and paging parameters of the API to PostgreSQL que
 - The 255 byte limit includes the arguments of `@textRank`. `@vectorDistance` has its own limit, because the vector is part of the sort field.
 - The count and the data queries run at the same time. Use `Sequential(true)` when the query belongs to a transaction. `SkipTotal(true)` skips the count and returns -1 totals.
 - `=` and `!=` treat NULL and the empty text as equal, unless one side has `NullFallbackDisabled` (for example, a JSON path).
-- `~` is `ILIKE`, without case. If the value has no `%`, it is wrapped in `%` and its wildcards are escaped.
+- `~` is `ILIKE`, without case. If the value has no `%`, it is wrapped in `%` and its wildcards are escaped. The result of a function or a column on the right side is wrapped in the SQL, and its params are not changed (`isLikeParamOperand`).
 - If only one side is JSON, the other is converted to `jsonb`. A value that does not fit the type of the column is compared as text instead of failing. This needs `ResolverResult.JSON` and `Type` to be correct.
 - A normal operator over a multiple relation requires all the related rows to match. The `?` operators (`?=`, `?~`, and so on) require only one.
 - A full text field must be on the left and accepts only `~`, `!~`, `?~` and `?!~`, with a text value of at most 1000 bytes.

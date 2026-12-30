@@ -146,6 +146,26 @@ func TestEmailFieldValidateValue(t *testing.T) {
 			false,
 		},
 		{
+			"onlyDomains with different letter case",
+			&core.EmailField{Name: "test", OnlyDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "test@Example.COM")
+				return record
+			},
+			false,
+		},
+		{
+			"exceptDomains with different letter case",
+			&core.EmailField{Name: "test", ExceptDomains: []string{"example.com"}},
+			func() *core.Record {
+				record := core.NewRecord(collection)
+				record.SetRaw("test", "test@Example.COM")
+				return record
+			},
+			true,
+		},
+		{
 			"failed exceptDomains",
 			&core.EmailField{Name: "test", ExceptDomains: []string{"example.org", "example.com"}},
 			func() *core.Record {

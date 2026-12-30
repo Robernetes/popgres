@@ -1202,3 +1202,42 @@ func TestCanAccessRecord(t *testing.T) {
 		})
 	}
 }
+
+// The params of the functions and joins must not be wrapped with "%".
+func TestFilterLikeWithNonParamRightOperand(t *testing.T) {
+	t.Parallel()
+
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+
+	record, err := app.FindFirstRecordByFilter("demo1", "id != ''")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	requestInfo := &core.RequestInfo{Body: map[string]any{"select_many": []string{"optionA"}}}
+
+	scenarios := []struct {
+		filter   string
+		expected bool
+	}{
+		{"'in 2022-02 x' ~ strftime('%Y-%m', '2022-01-01', '+1 month')", true},
+		{"'in 2022-01 x' ~ strftime('%Y-%m', '2022-01-01', '+1 month')", false},
+		{"'in 2022-02 x' !~ strftime('%Y-%m', '2022-01-01', '+1 month')", false},
+		{"'x0x' ~ geoDistance(1, 2, 1, 2)", true},
+		{"'my optionA' ~ @request.body.select_many:each", true},
+		{"'my optionB' ~ @request.body.select_many:each", false},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.filter, func(t *testing.T) {
+			ok, err := app.CanAccessRecord(record, requestInfo, &s.filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != s.expected {
+				t.Fatalf("Expected %v, got %v", s.expected, ok)
+			}
+		})
+	}
+}

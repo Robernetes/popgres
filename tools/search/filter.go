@@ -208,15 +208,15 @@ func buildResolversExpr(
 		// are converted to text because Postgres has LIKE operators only for text values
 		//
 		// the right side is a column and therefor wrap it with "%" for contains like behavior
-		if len(right.Params) == 0 {
-			expr = dbx.NewExp(fmt.Sprintf("%s ILIKE ('%%' || %s || '%%') ESCAPE '\\'", textOperand(left), textOperand(right)), left.Params)
+		if !isLikeParamOperand(right) {
+			expr = dbx.NewExp(fmt.Sprintf("%s ILIKE ('%%' || %s || '%%') ESCAPE '\\'", textOperand(left), textOperand(right)), mergeParams(left.Params, right.Params))
 		} else {
 			expr = dbx.NewExp(fmt.Sprintf("%s ILIKE %s ESCAPE '\\'", textOperand(left), right.Identifier), mergeParams(left.Params, wrapLikeParams(right.Params)))
 		}
 	case fexpr.SignNlike, fexpr.SignAnyNlike:
 		// the right side is a column and therefor wrap it with "%" for not-contains like behavior
-		if len(right.Params) == 0 {
-			expr = dbx.NewExp(fmt.Sprintf("%s NOT ILIKE ('%%' || %s || '%%') ESCAPE '\\'", textOperand(left), textOperand(right)), left.Params)
+		if !isLikeParamOperand(right) {
+			expr = dbx.NewExp(fmt.Sprintf("%s NOT ILIKE ('%%' || %s || '%%') ESCAPE '\\'", textOperand(left), textOperand(right)), mergeParams(left.Params, right.Params))
 		} else {
 			expr = dbx.NewExp(fmt.Sprintf("%s NOT ILIKE %s ESCAPE '\\'", textOperand(left), right.Identifier), mergeParams(left.Params, wrapLikeParams(right.Params)))
 		}
@@ -520,6 +520,24 @@ func mergeParams(params ...dbx.Params) dbx.Params {
 	}
 
 	return result
+}
+
+// isLikeParamOperand reports whether the operand is a single param (with
+// an optional :lower modifier), aka. whether its value can be wrapped with `%`.
+//
+// popgres: the params of a function (eg. the strftime modifiers) or of
+// a join (eg. @request.body.*:each) are not the value to compare with.
+func isLikeParamOperand(result *ResolverResult) bool {
+	if len(result.Params) != 1 {
+		return false
+	}
+
+	for k := range result.Params {
+		placeholder := "{:" + k + "}"
+		return result.Identifier == placeholder || result.Identifier == "LOWER("+placeholder+")"
+	}
+
+	return false
 }
 
 // @todo consider adding support for custom single character wildcard

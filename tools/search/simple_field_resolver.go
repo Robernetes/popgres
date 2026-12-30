@@ -91,7 +91,7 @@ func NewSimpleFieldResolver(allowedFields ...string) *SimpleFieldResolver {
 // SimpleFieldResolver defines a generic search resolver that allows
 // only its listed fields to be resolved and take part in a search query.
 //
-// If `allowedFields` are empty no fields filtering is applied.
+// If `allowedFields` are empty all fields are rejected.
 type SimpleFieldResolver struct {
 	allowedFields []string
 }

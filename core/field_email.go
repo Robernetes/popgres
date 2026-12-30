@@ -140,14 +140,18 @@ func (f *EmailField) ValidateValue(ctx context.Context, app App, record *Record)
 	}
 
 	domain := val[strings.LastIndex(val, "@")+1:]
+	// popgres: the domains are case insensitive
+	isDomain := func(v string) bool {
+		return strings.EqualFold(v, domain)
+	}
 
 	// only domains check
-	if len(f.OnlyDomains) > 0 && !slices.Contains(f.OnlyDomains, domain) {
+	if len(f.OnlyDomains) > 0 && !slices.ContainsFunc(f.OnlyDomains, isDomain) {
 		return validation.NewError("validation_email_domain_not_allowed", "Email domain is not allowed")
 	}
 
 	// except domains check
-	if len(f.ExceptDomains) > 0 && slices.Contains(f.ExceptDomains, domain) {
+	if len(f.ExceptDomains) > 0 && slices.ContainsFunc(f.ExceptDomains, isDomain) {
 		return validation.NewError("validation_email_domain_not_allowed", "Email domain is not allowed")
 	}
 
