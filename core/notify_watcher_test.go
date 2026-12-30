@@ -18,6 +18,14 @@ import (
 	"github.com/pocketbase/dbx"
 )
 
+// isClusterResyncQuery reports whether the query is from the background resync that
+// every app runs after its cluster LISTEN connection is established (see
+// clusterStateFingerprint), so that the tests that count the queries can ignore it.
+func isClusterResyncQuery(sql string) bool {
+	return strings.HasPrefix(sql, "SELECT COALESCE((SELECT md5([[p]]::text) FROM {{_params}}") ||
+		strings.HasPrefix(sql, "SELECT COALESCE(md5(string_agg([[c]]::text")
+}
+
 func TestNotifyWatcher_SettingsUpdate(t *testing.T) {
 	t.Parallel()
 

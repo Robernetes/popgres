@@ -154,6 +154,9 @@ func TestFindCachedCollectionByNameOrId(t *testing.T) {
 
 	totalQueries := 0
 	app.ConcurrentDB().(*dbx.DB).QueryLogFunc = func(ctx context.Context, t time.Duration, sql string, rows *sql.Rows, err error) {
+		if isClusterResyncQuery(sql) {
+			return
+		}
 		totalQueries++
 	}
 
@@ -273,6 +276,9 @@ func TestFindCachedCollectionReferences(t *testing.T) {
 
 	totalQueries := 0
 	app.ConcurrentDB().(*dbx.DB).QueryLogFunc = func(ctx context.Context, t time.Duration, sql string, rows *sql.Rows, err error) {
+		if isClusterResyncQuery(sql) {
+			return
+		}
 		totalQueries++
 	}
 

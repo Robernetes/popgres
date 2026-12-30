@@ -504,6 +504,9 @@ func TestExpandRecordsQuerySkipDuplicatedIds(t *testing.T) {
 	// log selects
 	concurrentQueries := []string{}
 	app.ConcurrentDB().(*dbx.DB).QueryLogFunc = func(ctx context.Context, t time.Duration, sql string, rows *sql.Rows, err error) {
+		if isClusterResyncQuery(sql) {
+			return
+		}
 		concurrentQueries = append(concurrentQueries, sql)
 	}
 	app.ConcurrentDB().(*dbx.DB).ExecLogFunc = func(ctx context.Context, t time.Duration, sql string, result sql.Result, err error) {
