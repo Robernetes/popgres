@@ -61,7 +61,7 @@ func (p *Planningcenter) FetchAuthUser(token *oauth2.Token) (*AuthUser, error) {
 				AvatarURL string `json:"avatar"`
 				// don't map the email because users can have multiple assigned
 				// and it's not clear if they are verified
-			}
+			} `json:"attributes"` // popgres: the tag is required because json/v2 is case-sensitive
 		} `json:"data"`
 	}{}
 	if err := json.Unmarshal(data, &extracted); err != nil {

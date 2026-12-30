@@ -124,6 +124,9 @@ func Fetch(ctx context.Context, jwksURL string, kid string) (*JWK, error) {
 
 // ValidateTokenSignature validates the signature of a token with the
 // public key retrieved from a remote JWKS.
+//
+// Note that the token claims are not validated. The caller must do it
+// (usually with a leeway for the time based ones).
 func ValidateTokenSignature(ctx context.Context, token string, jwksURL string) error {
 	// extract the kid token header
 	// ---
@@ -146,7 +149,10 @@ func ValidateTokenSignature(ctx context.Context, token string, jwksURL string) e
 
 	// verify the signature
 	// ---
-	parser := jwt.NewParser(jwt.WithValidMethods([]string{key.Alg}))
+	//
+	// popgres: without the claims validation, because it has no leeway
+	// and the providers have already validated the claims
+	parser := jwt.NewParser(jwt.WithValidMethods([]string{key.Alg}), jwt.WithoutClaimsValidation())
 
 	parsedToken, err := parser.Parse(token, func(t *jwt.Token) (any, error) {
 		return key.PublicKey()

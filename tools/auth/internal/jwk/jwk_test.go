@@ -244,6 +244,14 @@ func TestValidateTokenSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// the time claims are validated by the providers with their own leeway
+	expiredToken := jwt.NewWithClaims(&jwt.SigningMethodEd25519{}, jwt.MapClaims{"exp": 1})
+	expiredToken.Header["kid"] = "key1"
+	expiredTokenStr, err := expiredToken.SignedString(ed25519Private)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	key2Token := jwt.New(jwt.SigningMethodRS256)
 	key2Token.Header["kid"] = "key2"
 	key2TokenStr, err := key2Token.SignedString(rsaPrivate)
@@ -295,6 +303,16 @@ func TestValidateTokenSignature(t *testing.T) {
 			"valid Ed25519 token",
 			key1TokenStr,
 			false,
+		},
+		{
+			"valid signature with time claims in the past",
+			expiredTokenStr,
+			false,
+		},
+		{
+			"invalid signature",
+			key1TokenStr[:len(key1TokenStr)-10] + "AAAAAAAAAA",
+			true,
 		},
 		{
 			"valid RSA token",

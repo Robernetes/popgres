@@ -12,7 +12,7 @@ Fetches JSON Web Keys and checks the signature of a token with them. The Apple a
 - Only `RSA` keys and `OKP` keys with the `Ed25519` curve are supported.
 - The key must match the `kid` and have a non-empty `alg`. The token must have a `kid` header.
 - Only the signing method named by the `alg` of the key is accepted, never the one that the token asks for.
-- `ValidateTokenSignature` also applies the default time checks of the JWT parser, without leeway. The leeway that the callers use for their own claims check does not apply here.
+- `ValidateTokenSignature` checks only the signature. The callers must validate the claims (with their own leeway).
 - The keys are not cached.
 
 ## Side Effects
