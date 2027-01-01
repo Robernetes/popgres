@@ -11,7 +11,7 @@
 #
 # The base images are pinned by digest (updated by Dependabot).
 
-FROM golang:1.27-trixie@sha256:7b072c590a326b9d2a43b165ae247f6e8eafff32e1ad154ab97139e89f053be9 AS build
+FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
 
 WORKDIR /src
 
@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
       -o /out/popgres ./examples/base \
     && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/popgres-import ./cmd/popgres-import
 
-FROM debian:trixie-slim@sha256:89c1ea91e897f0fe0a3731595330bc45b8bdef4047464a07116f891a94054b31
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
